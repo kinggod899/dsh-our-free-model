@@ -65,6 +65,23 @@
 .settings-field > span,
 .settings-field > label { min-width: 0; flex: 1; }
 .settings-field strong { display: block; font-size: 12.5px; font-weight: 560; line-height: 1.45; color: var(--fg-0); }
+.settings-timing {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  margin-left: 7px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-pill);
+  background: var(--bg-2);
+  color: var(--fg-2);
+  font-family: var(--mono-font);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.35;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
 .settings-field small {
   display: block;
   margin-top: 4px;
@@ -680,9 +697,7 @@ label.settings-field { cursor: pointer; }
 }
 .desktop-update-progress progress::-moz-progress-bar { background: var(--fg-0); border-radius: inherit; }
 .desktop-update-notes {
-  max-height: 400px;
-  overflow: auto;
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -738,6 +753,19 @@ label.settings-field { cursor: pointer; }
 /* The free lane's exit pool. The textarea takes the full field width because an
    exit list is one address per line; the list of live exits is monospace so the
    masked labels line up. */
+.settings-field.settings-exits-field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.settings-exits-field > label { flex: none; }
+.settings-exits-field > .settings-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
 .settings-textarea {
   width: 100%;
   min-height: 84px;

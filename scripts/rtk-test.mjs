@@ -398,7 +398,7 @@ check('buildOutput: npm log keeps deprecation sample, warnings and summary', () 
   assert.ok(out.includes('... +2 more deprecated packages'), 'the rest counted')
   assert.ok(out.includes('npm warn EBADENGINE Unsupported engine'), 'warnings kept')
   assert.ok(out.includes('added 213 packages'), 'summary kept')
-  assert.ok(!out.includes('found 0 vulnerabilities'), 'unrecognised tail line dropped')
+  assert.ok(out.includes('found 0 vulnerabilities'), 'audit conclusion kept')
   assert.ok(out.length < NPM_SAMPLE.length)
 })
 
@@ -410,6 +410,33 @@ check('buildOutput: cargo log counts crates, keeps errors with their spans', () 
   assert.ok(out.includes('warning: unused variable: `y`'))
   assert.ok(out.includes('Finished `dev` profile'))
   assert.ok(!out.includes('Compiling serde'), 'per-crate progress dropped')
+})
+
+check('buildOutput: ordinary Node errors are not build signals and retain their stacks (#981)', () => {
+  const stack = [
+    'Error: connect ECONNREFUSED 127.0.0.1:5432',
+    '    at TCPConnectWrap.afterConnect (node:net:1607:16)',
+    '    at async Client.connect (/app/client.js:42:7)',
+    'Caused by: pool exhausted after 4 attempts',
+  ].join('\n')
+  assert.equal(autoDetectFilter(stack), null)
+  assert.equal(autoDetectFilter(stack.replace('Error:', 'error:')), null)
+  assert.equal(buildOutput(stack), stack)
+  const mixed = `npm error command failed\n${stack}`
+  assert.equal(autoDetectFilter(mixed), buildOutput)
+  assert.equal(buildOutput(mixed), mixed)
+  assert.equal(autoDetectFilter('ERROR: build failed'), buildOutput)
+})
+
+check('buildOutput: Python tracebacks and every exception tail survive (#981)', () => {
+  for (const tail of ['ValueError: invalid value', 'Exception: boom', 'KeyboardInterrupt', 'StopIteration', 'SystemExit']) {
+    const traceback = `Compiling application\nTraceback (most recent call last):\n  File "app.py", line 7, in <module>\n    run()\n${tail}`
+    assert.equal(buildOutput(traceback), traceback)
+    const bare = `npm error command failed\n${tail}`
+    assert.equal(buildOutput(bare), bare)
+  }
+  const unknown = 'Compiling application\ncontext the next retry needs\nERROR: build failed'
+  assert.equal(buildOutput(unknown), unknown)
 })
 
 check('grep: groups by file with line numbers and a per-file cap marker', () => {
@@ -446,6 +473,20 @@ check('tree: glyphs stay, the "N directories, M files" summary goes', () => {
   assert.ok(out.includes('└── registry.js'))
   assert.ok(!out.includes('directories, 17 files'))
   assert.ok(out.length < TREE_SAMPLE.length)
+})
+
+check('tree: a file named like both words is not mistaken for the summary', () => {
+  const sample = [
+    'docs',
+    '├── directories-and-files.md',
+    '├── file-directories.txt',
+    '└── main.js',
+    '4 directories, 9 files',
+  ].join('\n')
+  const out = tree(sample)
+  assert.ok(out.includes('directories-and-files.md'), 'a filename carrying both substrings survives')
+  assert.ok(out.includes('file-directories.txt'), 'a filename carrying both substrings survives')
+  assert.ok(!out.includes('4 directories, 9 files'), 'the real summary row still goes')
 })
 
 check('dedupLog: consecutive duplicate runs collapse with a count', () => {

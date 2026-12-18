@@ -31189,7 +31189,12 @@ function nextUtc8DayStartMs(nowMs = Date.now()) {
   return nowMs + (864e5 - msIntoDay);
 }
 function looksLikeBillingError(text) {
-  return /billing\s+daily\s+count\s+exceeded|daily\s+count\s+exceeded|billing_error/i.test(text);
+  // 2026-12-02：补 `pricingUrl`。Qoder 额度耗尽的真实报文是
+  // `{"code":"112","message":"{\"pricingUrl\":\"https://qoder.com/pricing?client=qoder\"}"}`
+  // —— 既不是 110 也不含 `billing_error`，旧判据漏判后落 `SERVER`，
+  // 宿主按可重试码白重试 5 次，界面只显示 `(112/model_error)`，用户读成「渠道坏了」。
+  // 参照 iJetLi/dsh-providers-hub 的 `classifyQoderFailure`（quota = 110 / 112 / pricingUrl）。
+  return /billing\s+daily\s+count\s+exceeded|daily\s+count\s+exceeded|billing_error|pricingUrl/i.test(text);
 }
 var QUEUE_MAX_DELAY_MS = 1e4;
 var QUEUE_MAX_ATTEMPTS = 180;
@@ -37426,6 +37431,33 @@ import { dirname, resolve } from "node:path";
 var WASM_PATH = resolve(dirname(fileURLToPath(import.meta.url)), "qoder-auth-wasm.wasm");
 var COSY_VERSION = "1.1.49";
 var IMPORT_MODULE = "./qoder_auth_wasm_bg.js";
+// vendor/channel-pack/src/harness-identity.ts  （上游 2.9.2 移植）
+/**
+ * 兼容两个默认宿主身份句子被 Qoder/Gemini system-prompt 路径拒绝的问题
+ * （上游 #931/#902）。只改这一句字面量；user/assistant/tool 内容与周边指令原样保留。
+ */
+function compatibleHarnessIdentity(text) {
+  return text.replace(/You are an AI agent,? powered by DeepSeek Harness\./g, "You are an AI assistant.");
+}
+function compatibleHarnessPromptMessage(message) {
+  if (message.role !== "system" && message.role !== "developer") return message;
+  const content = message.content;
+  if (typeof content === "string") {
+    const text = compatibleHarnessIdentity(content);
+    return text === content ? message : { ...message, content: text };
+  }
+  if (!Array.isArray(content)) return message;
+  let changed = false;
+  const parts = content.map((part) => {
+    if (part === null || typeof part !== "object" || part.type !== "text" || typeof part.text !== "string") return part;
+    const text = compatibleHarnessIdentity(part.text);
+    if (text === part.text) return part;
+    changed = true;
+    return { ...part, text };
+  });
+  return changed ? { ...message, content: parts } : message;
+}
+
 function buildQoderInferPayload(ask, requestId = crypto.randomUUID()) {
   const isReasoning = ask.isReasoning ?? false;
   const text = ask.userText;
@@ -37440,7 +37472,7 @@ function buildQoderInferPayload(ask, requestId = crypto.randomUUID()) {
   for (const m of ask.history ?? []) {
     messages.push({
       role: m.role,
-      content: m.content,
+      content: compatibleHarnessPromptMessage(m).content,
       ...m.tool_calls === void 0 ? {} : { tool_calls: m.tool_calls },
       ...m.tool_call_id === void 0 ? {} : { tool_call_id: m.tool_call_id }
     });
@@ -37843,6 +37875,12 @@ function unwrapQoderEnvelopeStream(response, label) {
             if (parsed.code !== void 0) code = parsed.code;
             if (typeof parsed.message === "string") message2 = parsed.message;
           } catch {
+          }
+          // 2026-12-02：112 = 账号额度耗尽 / 未订阅。上游 message 只有一段
+          // `{"pricingUrl":...}` 的 JSON，原样透出等于没说人话；这里补一句中文，
+          // **保留 pricingUrl 原文**（`looksLikeBillingError` 靠它归类到 QUOTA）。
+          if (String(code) === "112" || /pricingUrl/.test(String(message2))) {
+            message2 = `额度不足（code=112）：该账号当前无可用额度或未订阅，请换账号、订阅 Qoder Pro，或改用「Qoder 中国版」。上游原文 ${message2}`;
           }
           controller.enqueue(
             encoder2.encode(`data: ${JSON.stringify({
@@ -38996,7 +39034,10 @@ var QoderAdapter = class extends LlmAdapter4 {
         },
         machineId: c.machine_id,
         metadata: { ...this.product.clientMetadata },
-        host: this.product.encryptedInferBase
+        // 2026-12-02：借用来的凭据自带 `__inferHost`（见 apply() 的 borrowCredential）。
+        // 国际版账号全部无额度时，同一个模型 key 走中国版网关就能出字 ——
+        // 协议逐字节同构，只有 host 与凭据不同。
+        host: c.__inferHost ?? this.product.encryptedInferBase
       });
       return client.prepareInfer({
         modelKey: options.model,
@@ -39036,8 +39077,27 @@ var QoderAdapter = class extends LlmAdapter4 {
     if (activeAccountId !== void 0 && activeAccountId.length > 0) {
       triedAccounts.add(activeAccountId);
     }
+    let transportRetries = 0;
     for (; ; ) {
-      response = await this.sendEncrypted(await buildRequest(credential), options);
+      // 2026-12-02：传输级失败（`fetch failed` / 连不上）允许**换号重试**，但绝不写冷却。
+      // 旧行为是直接抛 TRANSPORT，交给宿主重试 5 次 —— 同一个号重试 5 次毫无意义，
+      // 而池里另一个号可能完全可用（参照 dsh-providers-hub 的 `transport` 类别）。
+      try {
+        response = await this.sendEncrypted(await buildRequest(credential), options);
+      } catch (error) {
+        if (error?.code === "TRANSPORT" && transportRetries++ < 2) {
+          const borrowPool = this.options.accountPool;
+          const nextAccount = borrowPool === void 0 ? null : await borrowPool.getAvailableAccount(this.product.id, options.model, triedAccounts);
+          if (nextAccount !== null && nextAccount !== void 0 && !triedAccounts.has(nextAccount.entry.id)) {
+            triedAccounts.add(nextAccount.entry.id);
+            credential = await this.ensureUid(nextAccount.credential);
+            activeAccountId = nextAccount.entry.id;
+            authRefreshed = false;
+            continue;
+          }
+        }
+        throw error;
+      }
       if (!response.ok && (response.status === 401 || response.status === 403)) {
         const errorText = await response.text().catch(() => "");
         const queueInfo = parseQoderQueueError(errorText);
@@ -39149,7 +39209,13 @@ var QoderAdapter = class extends LlmAdapter4 {
       tried.add(activeAccountId);
     }
     const next = await pool.getAvailableAccount(this.product.id, options.model, tried);
-    if (next === null || tried.has(next.entry.id)) return void 0;
+    if (next === null || tried.has(next.entry.id)) {
+      // 2026-12-02：本产品池子已空 → 尝试借用另一区（国际版 ← 中国版）。
+      // 不写任何冷却：借来的账号额度状态属于它自己的产品，不归本适配器管。
+      const borrowed = await this.options.borrowCredential?.(options.model, tried);
+      if (borrowed === void 0) return void 0;
+      return { credential: await this.ensureUid(borrowed), accountId: void 0 };
+    }
     tried.add(next.entry.id);
     const credential = next.credential;
     return { credential: await this.ensureUid(credential), accountId: next.entry.id };
@@ -39488,10 +39554,19 @@ function traeSOLOHeaders(credential, product, stream, machineIdGeneration = 0) {
   if (credential.machine_id.length > 0) {
     headers["X-Machine-Id"] = deriveRotatingMachineId(credential.machine_id, machineIdGeneration);
   }
-  if (credential.device_id.length > 0) {
-    headers["X-Device-Id"] = credential.device_id;
+  const chatDeviceId = traeChatDeviceId(credential);
+  if (chatDeviceId.length > 0) {
+    headers["X-Device-Id"] = chatDeviceId;
   }
   return headers;
+}
+var TRAE_CHAT_DEVICE_ID_PATTERN = /^\d{1,15}$/;
+function traeChatDeviceId(credential) {
+  const raw = typeof credential.device_id === "string" ? credential.device_id.trim() : "";
+  if (TRAE_CHAT_DEVICE_ID_PATTERN.test(raw)) return raw;
+  const uid = typeof credential.uid === "string" ? credential.uid.trim() : "";
+  if (uid.length === 0) return raw;
+  return deriveDeviceId15(uid);
 }
 function traeCheckinHeaders(credential, product, userId) {
   const deviceId = deriveDeviceId15(userId);
@@ -40145,8 +40220,20 @@ function classifyTraeError(status, body) {
 function shouldRotateTraeAccount(kind) {
   return kind !== "none";
 }
+/**
+ * 是否给账号写「该模型限流到 N 小时后」的标记。
+ *
+ * ⚠ `hard-plan`（上游 code=1005，`extra` 里带 `plan:<档位>`）**必须排除**：
+ * 它是**模型级的套餐档位不足**，换账号解决不了（同一租户同档位）、等一小时也
+ * 解决不了。早期把它算进来，后果是灾难性的连锁：
+ *   两个账号都试 glm-5.4 → 都判 hard-plan → 都写 `modelRateLimits[glm-5.4]`
+ *   → 再选该模型时 `resolveCredential()` 一个账号都拿不到 → 抛
+ *   `trae: no usable credential; log in first` → 界面显示「未登录」，
+ *   把用户引向重登（无效，标记还在；新号一试又被锁）。
+ * 2026-12-01 实测：`glm-5.4` / `qwen4-max` 命中，其余 36 个模型全通。
+ */
 function recordsTraeRateLimit(kind) {
-  return kind === "hard-plan" || kind === "soft-rate" || kind === "not-found" || kind === "quota-exceeded";
+  return kind === "soft-rate" || kind === "not-found" || kind === "quota-exceeded";
 }
 function isTraeTerminalError(kind) {
   return kind === "session-dead";
@@ -40338,8 +40425,10 @@ function errorDetail5(body) {
     const data = JSON.parse(body);
     const parts = [
       typeof data.code === "number" || typeof data.code === "string" ? `code=${String(data.code)}` : void 0,
-      typeof data.message === "string" ? data.message : void 0,
-      typeof data.msg === "string" ? data.msg : void 0
+      // 上游经常给空串 message（TRAE 的 1005 就是），拼进去会得到 `trae:  (code=1005)`
+      // 这种双空格、零信息量的文案。
+      typeof data.message === "string" && data.message.length > 0 ? data.message : void 0,
+      typeof data.msg === "string" && data.msg.length > 0 ? data.msg : void 0
     ].filter((value) => value !== void 0);
     if (parts.length > 0) return parts.join(" ");
   } catch {
@@ -40355,6 +40444,9 @@ function httpErrorCode5(status) {
 }
 function traeStreamErrorMessage(code, message2, model) {
   const base = `trae: ${message2} (code=${code})`;
+  if (code === 1005) {
+    return `trae: 模型「${model}」超出当前账号的套餐档位（code=1005）—— 换账号和重登都无效，请改用其它模型`;
+  }
   if (code !== 4001) return base;
   return `${base} \u2014\u2014 \u6A21\u578B\u300C${model}\u300D\u4E0D\u88AB\u4E0A\u6E38\u63A5\u53D7\uFF1A\u5B83\u901A\u5E38\u662F\u300C\u4EC5\u53EF\u89C1\u4F46\u4E0D\u53EF\u8C03\u7528\u300D\u7684\u81EA\u5B9A\u4E49\u6A21\u578B\uFF08\u9700\u5148\u5728 TRAE IDE \u5185\u81EA\u884C\u914D\u7F6E\u4F9B\u5E94\u5546\uFF09\uFF0C\u8BF7\u6539\u7528\u6A21\u578B\u5217\u8868\u4E2D\u7684\u5176\u5B83\u6A21\u578B`;
 }
@@ -40748,6 +40840,10 @@ var TraeAdapter = class extends LlmAdapter5 {
           { status: lastStatus }
         );
       }
+      if (lastKind === "hard-plan") {
+        // 1005：套餐档位不足。说清楚「换账号/重登都没用」，别让用户白折腾。
+        throw new LlmError8(`trae: 模型「${options.model}」超出当前账号的套餐档位（code=1005）—— 换账号和重登都无效，请改用其它模型`, "QUOTA_EXCEEDED", { status: lastStatus });
+      }
       if (lastKind === "quota-exceeded") {
         throw new LlmError8(`trae: \u79EF\u5206\u4E0D\u8DB3\uFF08${errorDetail5(errorText)}\uFF09`, "QUOTA_EXCEEDED", { status: lastStatus });
       }
@@ -40767,7 +40863,10 @@ var TraeAdapter = class extends LlmAdapter5 {
           }
           if (options.signal?.aborted) throw error;
           rotateBudget -= 1;
-          if (currentAccountId.length > 0) {
+          // 1005（套餐档位不足）是模型级限制：写 modelRateLimit 只会让下次连
+          // 「取凭据」都失败并谎报「未登录」。仍允许轮换（万一另一账号档位更高），
+          // 但绝不留痕。
+          if (currentAccountId.length > 0 && error.traeErrorCode !== 1005) {
             await this.options.accountPool.updateModelRateLimit(
               currentAccountId,
               options.model,
@@ -41032,7 +41131,11 @@ var TraeAdapter = class extends LlmAdapter5 {
                   if (ev.errorCode !== void 0 && ev.errorMessage !== void 0) {
                     const message2 = traeStreamErrorMessage(ev.errorCode, ev.errorMessage, options.model);
                     if (isRotatableStreamError(ev.errorCode) && !gotAnyContent) {
-                      throw new LlmError8(message2, TRAE_ROTATABLE_STREAM_ERROR);
+                      const rotatable = new LlmError8(message2, TRAE_ROTATABLE_STREAM_ERROR);
+                      // 带上上游 errorCode：外层要据此区分「真限流」和「套餐档位不足」，
+                      // 后者绝不能写 modelRateLimits（见 recordsTraeRateLimit 的注释）。
+                      rotatable.traeErrorCode = ev.errorCode;
+                      throw rotatable;
                     }
                     throw new LlmError8(
                       message2,
@@ -58282,7 +58385,7 @@ function translateGeminiRequest(options) {
     generationConfig: buildGenerationConfig(options.spec, options.maxTokens, options.temperature),
     sessionId
   };
-  const systemText = [...new Set([options.system, collectHarnessSystem(normalized)].filter((text) => typeof text === "string" && text !== ""))].join("\n\n");
+  const systemText = compatibleHarnessIdentity([...new Set([options.system, collectHarnessSystem(normalized)].filter((text) => typeof text === "string" && text !== ""))].join("\n\n"));
   if (systemText !== "") {
     request2.systemInstruction = { role: "system", parts: [{ text: systemText }] };
   }
@@ -68626,6 +68729,21 @@ function apply(ctx, config = {}) {
     //（与「差异收敛到产品配置」这个模式一致 —— 别以为只改了一站）。
     readImageRequest: makeReadImageRequest(ctx),
     accountPool: pool,
+    // 2026-12-02：国际版账号**全部无额度**时的跨区借用（用户要求「qoder 渠道支持模型就行」）。
+    // 实测两个国际版账号都是 `personal_standard` + `userQuota.total=0` + `isQuotaExceeded=true`，
+    // 推理恒回 `403 code=112 pricingUrl`；而中国版账号有 addOnQuota，14 个模型全部出字。
+    // 只借**中国版目录里也有的 model key**（`ultimate` / `smodel` 那类国际版专属不借），
+    // 借来的凭据挂 `__inferHost`，适配器据此改走中国版网关。
+    borrowCredential: async (modelId, tried) => {
+      if (typeof modelId !== "string" || modelId.length === 0) return void 0;
+      if (!(QODER_CN.fallbackModels ?? []).some((model) => model.id === modelId)) return void 0;
+      const borrowedAccount = await pool.getAvailableAccount(QODER_CN.id, modelId);
+      if (borrowedAccount === null || borrowedAccount === void 0) return void 0;
+      const borrowKey = `${QODER_CN.id}:${borrowedAccount.entry.id}`;
+      if (tried.has(borrowKey)) return void 0;
+      tried.add(borrowKey);
+      return { ...borrowedAccount.credential, __inferHost: QODER_CN.encryptedInferBase };
+    },
     product: QODER,
     // 额度受限时标记「本次实际使用的账号」（理由见 `activeQoderAccountId` 注释）。
     currentAccountId: () => activeQoderAccountId.get(QODER.id)

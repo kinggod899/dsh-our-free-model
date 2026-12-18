@@ -114,7 +114,7 @@ if (process.argv[2] === '--body-limit-child') {
 } else {
 const bodyLimitDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'ofm-body-limit-'))
 try {
-  for (const name of ['worker.js', 'gateway-node.mjs', 'auth-github.mjs']) {
+  for (const name of ['worker.js', 'gateway-node.mjs', 'auth-github.mjs', 'oauth-governor.mjs']) {
     fs.copyFileSync(path.join(repo, 'worker', name), path.join(bodyLimitDirectory, name))
   }
   fs.writeFileSync(path.join(bodyLimitDirectory, 'package.json'), JSON.stringify({ type: 'module' }))
@@ -619,6 +619,77 @@ const { createGatewayServer, resetAnalytics, poolProbe } = await import('../work
   const unsignedNode = await fetch(`${nodeBase}/models`)
   check('the node host refuses unsigned requests like the Worker', unsignedNode.status, 401)
   await new Promise(resolve => nodeServer.close(resolve))
+
+  // Forwarded-header spoofing checks against the Node host:
+  // 1) Behind Nginx (`$proxy_add_x_forwarded_for`), attacker-supplied IPs sit on
+  //    the LEFT while the real peer IP is appended on the RIGHT; varying the
+  //    left entries must never bypass RATE_LIMIT_PER_MINUTE or CONCURRENCY_PER_IP.
+  // 2) Without TRUST_CF_CONNECTING_IP, a spoofed `cf-connecting-ip` header must
+  //    never override the verified client IP passed to the Worker core.
+  // 3) `TRUST_PROXY_HOPS=2` picks the 2nd IP from the right (e.g. CF -> Nginx),
+  //    and `TRUST_PROXY_HOPS=0` ignores forwarded headers completely.
+  {
+    const spoofServer = createGatewayServer({ ...nodeEnv, RATE_LIMIT_PER_MINUTE: '2' })
+    await new Promise(resolve => spoofServer.listen(0, '127.0.0.1', resolve))
+    spoofServer.unref()
+    const spoofBase = `http://127.0.0.1:${spoofServer.address().port}/v1`
+    const signedModels = (extra = {}) => fetch(`${spoofBase}/models`, {
+      headers: { ...signSealedRequest(GATEWAY_SECRET, { method: 'GET', path: '/v1/models', body: '' }), accept: 'application/json', ...extra },
+    })
+
+    const xffSpoof = []
+    for (let i = 1; i <= 3; i += 1) {
+      xffSpoof.push((await signedModels({ 'x-forwarded-for': `10.0.0.${i}, 203.0.113.9` })).status)
+    }
+    check('spoofed left X-Forwarded-For entries cannot bypass per-IP rate limit', xffSpoof, [200, 200, 429])
+
+    const cfSpoof = []
+    for (let i = 1; i <= 3; i += 1) {
+      cfSpoof.push((await signedModels({ 'cf-connecting-ip': `10.1.0.${i}` })).status)
+    }
+    check('spoofed CF-Connecting-IP without X-Forwarded-For cannot bypass rate limit', cfSpoof, [200, 200, 429])
+
+    const trailingComma = []
+    for (let i = 1; i <= 3; i += 1) {
+      trailingComma.push((await signedModels({ 'x-forwarded-for': `10.2.0.${i}, 203.0.113.11, ` })).status)
+    }
+    check('trailing empty X-Forwarded-For segments still resolve the rightmost real IP', trailingComma, [200, 200, 429])
+    await new Promise(resolve => spoofServer.close(resolve))
+
+    const twoHopServer = createGatewayServer({ ...nodeEnv, RATE_LIMIT_PER_MINUTE: '1', TRUST_PROXY_HOPS: '2' })
+    await new Promise(resolve => twoHopServer.listen(0, '127.0.0.1', resolve))
+    twoHopServer.unref()
+    const twoHopBase = `http://127.0.0.1:${twoHopServer.address().port}/v1`
+    const twoHop = []
+    for (const edge of ['172.70.1.1', '172.70.1.2']) {
+      twoHop.push((await fetch(`${twoHopBase}/models`, {
+        headers: {
+          ...signSealedRequest(GATEWAY_SECRET, { method: 'GET', path: '/v1/models', body: '' }),
+          accept: 'application/json',
+          'x-forwarded-for': `10.9.0.${twoHop.length + 1}, 203.0.113.20, ${edge}`,
+        },
+      })).status)
+    }
+    check('TRUST_PROXY_HOPS=2 counts the client IP two hops from the right', twoHop, [200, 429])
+    await new Promise(resolve => twoHopServer.close(resolve))
+
+    const zeroHopServer = createGatewayServer({ ...nodeEnv, RATE_LIMIT_PER_MINUTE: '1', TRUST_PROXY_HOPS: '0' })
+    await new Promise(resolve => zeroHopServer.listen(0, '127.0.0.1', resolve))
+    zeroHopServer.unref()
+    const zeroHopBase = `http://127.0.0.1:${zeroHopServer.address().port}/v1`
+    const zeroHop = []
+    for (const fake of ['198.51.100.1', '198.51.100.2']) {
+      zeroHop.push((await fetch(`${zeroHopBase}/models`, {
+        headers: {
+          ...signSealedRequest(GATEWAY_SECRET, { method: 'GET', path: '/v1/models', body: '' }),
+          accept: 'application/json',
+          'x-forwarded-for': fake,
+        },
+      })).status)
+    }
+    check('TRUST_PROXY_HOPS=0 ignores X-Forwarded-For even from loopback', zeroHop, [200, 429])
+    await new Promise(resolve => zeroHopServer.close(resolve))
+  }
   await new Promise(resolve => nodeRelay.close(resolve))
 
   // The pool snapshot: aggregate numbers only, no signature, no admin token.
@@ -786,6 +857,25 @@ const { createGatewayServer, resetAnalytics, poolProbe } = await import('../work
     const pageText = await dashboardPage.text()
     check('the dashboard page serves the chart container markup', [dashboardPage.status, pageText.includes('请求热力图'), pageText.includes('stats-data')], [200, true, true])
 
+    // Spoofing left-hand X-Forwarded-For entries must not multiply concurrency slots.
+    const signedChatWithXff = xff => new Request(`${concBase}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-forwarded-for': xff,
+        ...signSealedRequest(GATEWAY_SECRET, { method: 'POST', path: '/v1/chat/completions', body: chatBodyText }),
+      },
+      body: chatBodyText,
+    })
+    const spoofConc = await Promise.allSettled([
+      fetch(signedChatWithXff('10.3.0.1, 203.0.113.30')).then(r => r.status),
+      fetch(signedChatWithXff('10.3.0.2, 203.0.113.30')).then(r => r.status),
+      fetch(signedChatWithXff('10.3.0.3, 203.0.113.30')).then(r => r.status),
+    ])
+    check('spoofed left X-Forwarded-For entries cannot bypass CONCURRENCY_PER_IP',
+      spoofConc.map(r => r.value ?? String(r.reason)).sort(), [200, 200, 429])
+    await new Promise(r => setTimeout(r, 600))
+
     concServer.close()
     slowRelay.close()
     try { fs.rmSync(statsFile, { force: true }) } catch { /* temp cleanup best effort */ }
@@ -814,7 +904,7 @@ const { createGatewayServer, resetAnalytics, poolProbe } = await import('../work
   check('display names never leak the org prefix', roster.every(entry => !entry.name.includes('deepseek-ai/') && !entry.name.includes('moonshotai/')), true)
 }
 
-// ── effort menus and their wire patches (NVIDIA Build declaration shape) ────
+// ── effort menus and their wire patches (EAC Build declaration shape) ────
 {
   const { effortsFor, effortPatchFor, budgetFor } = await import('../src/effort.js')
   const roster = buildEacCatalog([
@@ -822,13 +912,13 @@ const { createGatewayServer, resetAnalytics, poolProbe } = await import('../work
     'openai/gpt-oss-20b', 'z-ai/glm-5.3', 'z-ai/glm-5.3-flash',
   ])
   const byId = id => roster.find(entry => entry.id === id)
-  // The menus come from each model's own NVIDIA Build page (2026-10-31), whose
+  // The menus come from each model's own EAC Build page (2026-10-31), whose
   // chat schema validates `reasoning_effort` against
   // none|minimal|low|medium|high|xhigh|max — see EAC_CAPABILITIES.
-  check('the deepseek menu carries the full ladder NVIDIA Build validates', effortsFor(byId('deepseek-ai/deepseek-v4.1-flash'))?.map(m => m.id), ['disabled', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+  check('the deepseek menu carries the full ladder EAC Build validates', effortsFor(byId('deepseek-ai/deepseek-v4.1-flash'))?.map(m => m.id), ['disabled', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
   check('the off level maps to the schema\u2019s none rung', effortPatchFor('disabled', byId('deepseek-ai/deepseek-v4.1-flash')), { reasoning_effort: 'none' })
   check("a thinking level maps to the model own effort field", effortPatchFor('max', byId('deepseek-ai/deepseek-v4.1-flash')), { reasoning_effort: 'max' })
-  check('glm maps to the shared effort field like NVIDIA Build declares', effortPatchFor('low', byId('z-ai/glm-5.3-flash')), { reasoning_effort: 'low' })
+  check('glm maps to the shared effort field like EAC Build declares', effortPatchFor('low', byId('z-ai/glm-5.3-flash')), { reasoning_effort: 'low' })
   check('kimi-k3 has no off level, so the menu starts at low', effortsFor(byId('moonshotai/kimi-k3'))?.map(m => m.id), ['low', 'high', 'max'])
   check('a level the model does not declare falls back to its default', effortPatchFor('max', byId('openai/gpt-oss-20b')), { reasoning_effort: 'medium' })
   const { defaultEffortFor } = await import('../src/effort.js')
@@ -856,6 +946,10 @@ const { createGatewayServer, resetAnalytics, poolProbe } = await import('../work
   const realFetch = globalThis.fetch
   const stubbedFetch = async (url, options) => {
     const text = String(url)
+    if (credential && text === credential.base.replace(/\/v1$/, '') + '/auth/status') {
+      const signedIn = options.headers?.['x-ofm-user'] === 'offline-verified'
+      return Response.json({ configured: true, required: true, authorized: signedIn, starred: signedIn })
+    }
     if (credential !== null && text.startsWith(credential.base)) {
       if (text.endsWith('/models')) {
         return new Response(JSON.stringify({ data: rosterIds.map(id => ({ id })) }), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -897,6 +991,19 @@ const { createGatewayServer, resetAnalytics, poolProbe } = await import('../work
         const adapter = ctx.__captured.adapters[0]?.adapter
         return adapter !== undefined && adapter.listModels !== undefined
       }, { what: 'the adapter', timeoutMs: 8000 })
+      if (simulateAio || profileName) {
+        const adapter = ctx.__captured.adapters[0].adapter
+        await until(() => adapter.deps.state().catalog.some(row => row.channel === 'eac'),
+          { what: 'an internal listing independent of the public view', timeoutMs: 10_000 })
+        check('host approval alone does not publish sealed models', (await adapter.listModels(ROUTE_MAIN)).some(row => rosterIds.includes(row.id)), false)
+        check('host approval alone does not reveal the settings catalog',
+          (await callRoute(api(), 'GET', '/api/our-free-model/summary')).json.catalog.some(row => row.channel === 'eac'), false)
+        const { writeEacUser } = await import('../src/eac-user.js')
+        writeEacUser({ token: 'offline-verified' })
+        check('a verified user can open the composer before the settings page',
+          (await adapter.listModels(ROUTE_MAIN)).some(row => rosterIds.includes(row.id)), true)
+        check('the real status route grants a verified fixture', (await callRoute(api(), 'GET', '/api/our-free-model/eac/status')).json.starred, true)
+      }
       return { ctx, api, home, restore: () => {
         process.argv = previousArgv
         process.execPath = previousExecPath

@@ -3,11 +3,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
 import { stageDesktopService, repositoryRoot } from './prepare-desktop.mjs'
 
+const desktopVersion = JSON.parse(fs.readFileSync(new URL('../packages/desktop/package.json', import.meta.url), 'utf8')).version
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'ofm desktop 测试 '))
 const serviceRoot = path.join(scratch, 'service')
 const dataDir = path.join(scratch, 'data')
@@ -18,10 +19,10 @@ const check = async (name, run) => { await run(); console.log(`ok ${++checks} ${
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 fs.writeFileSync(preload, `const original = globalThis.fetch; globalThis.fetch = (input, init) => { const u = new URL(input instanceof Request ? input.url : String(input)); return u.hostname === '127.0.0.1' || u.hostname === 'localhost' ? original(input, init) : Promise.resolve(Response.json({ data: [] })); };`)
 
-function launch({ port = 0, directory = dataDir, endInput = false } = {}) {
+function launch({ port = 0, directory = dataDir, endInput = false, entry = path.join(serviceRoot, 'packages/desktop/service-host.mjs'), setup = preload } = {}) {
   const node = path.join(scratch, process.platform === 'win32' ? 'node.exe' : 'node')
-  const child = spawn(node, ['--import', pathToFileURL(preload).href,
-    path.join(serviceRoot, 'packages/desktop/service-host.mjs'), '--port', String(port), '--no-refresh', '--data-dir', directory],
+  const child = spawn(node, ['--import', pathToFileURL(setup).href,
+    entry, '--port', String(port), '--no-refresh', '--data-dir', directory],
   { cwd: scratch, env: { ...process.env, PATH: '', NODE_PATH: '', NODE_OPTIONS: '' }, stdio: ['pipe', 'pipe', 'pipe'] })
   children.add(child)
   const exit = once(child, 'exit')
@@ -37,9 +38,9 @@ function launch({ port = 0, directory = dataDir, endInput = false } = {}) {
   })
   if (endInput) child.stdin.end()
   return {
-    child, exit,
+    child, exit, stderr: () => error,
     async ready() {
-      for (let i = 0; i < 150; i++) {
+      for (let i = 0; i < 300; i++) {
         if (ready) return ready
         if (child.exitCode !== null) throw new Error(`启动握手前退出：${error.slice(0, 200)}`)
         await delay(100)
@@ -50,7 +51,7 @@ function launch({ port = 0, directory = dataDir, endInput = false } = {}) {
       if (child.exitCode === null) {
         if (eof) child.stdin.end(); else child.stdin.end('shutdown\n')
       }
-      const timeout = setTimeout(() => { child.kill() }, 10000)
+      const timeout = setTimeout(() => { child.kill() }, 30000)
       try { const [code] = await exit; assert.equal(code, 0); children.delete(child) }
       finally { clearTimeout(timeout) }
     },
@@ -71,6 +72,8 @@ try {
       fs.rmSync(orphan, { force: true })
     }
     fs.copyFileSync(process.execPath, path.join(scratch, process.platform === 'win32' ? 'node.exe' : 'node'))
+    assert.equal(JSON.parse(fs.readFileSync(path.join(serviceRoot, 'packages/standalone/package.json'), 'utf8')).version, desktopVersion,
+      '桌面包必须复制与安装程序相同版本的独立服务元数据')
     for (const file of ['src/providers/registry.json', 'src/core/runtime.js', 'packages/standalone/web/assets.json',
       'packages/standalone/management.mjs', 'packages/standalone/channels/worker.mjs', 'vendor/channel-pack/qoder-auth-wasm.wasm']) {
       assert.ok(fs.existsSync(path.join(serviceRoot, file)), file)
@@ -79,6 +82,110 @@ try {
     assert.ok(!fs.existsSync(path.join(serviceRoot, '.pr-screenshots')))
     assert.ok(!fs.existsSync(path.join(serviceRoot, 'node_modules')))
     assert.ok(!fs.existsSync(path.join(serviceRoot, 'settings.json')))
+  })
+  const expectFailure = async (options, code, cause) => {
+    const instance = launch(options)
+    const timeout = setTimeout(() => instance.child.kill(), 30_000)
+    const [exitCode] = await once(instance.child, 'close').finally(() => clearTimeout(timeout))
+    children.delete(instance.child)
+    assert.equal(exitCode, 1)
+    const failure = await instance.ready()
+    assert.deepEqual(failure, { protocol: 'ofm-desktop-error/v1', code, ...(cause && { cause }) })
+    assert.ok(!instance.stderr().includes('PRIVATE_SENTINEL'))
+    assert.ok(!JSON.stringify(failure).includes(scratch))
+    assert.ok(!fs.existsSync(path.join(options.directory, 'service.lock')))
+  }
+  await check('缺失服务模块也能握手，未知错误码、堆栈及安装路径不出管道', async () => {
+    const directory = path.join(scratch, 'PRIVATE_SENTINEL')
+    const entry = path.join(directory, 'desktop/service-host.mjs')
+    fs.mkdirSync(path.dirname(entry), { recursive: true })
+    fs.copyFileSync(path.join(serviceRoot, 'packages/desktop/service-host.mjs'), entry)
+    await expectFailure({ entry, directory }, 'MODULE_LOAD_FAILED', 'ERR_MODULE_NOT_FOUND')
+    fs.mkdirSync(path.join(directory, 'standalone'))
+    fs.writeFileSync(path.join(directory, 'standalone/service.mjs'),
+      "throw Object.assign(new Error('PRIVATE_SENTINEL'), { code: 'PRIVATE_SENTINEL' })")
+    await expectFailure({ entry, directory }, 'MODULE_LOAD_FAILED')
+    fs.writeFileSync(path.join(directory, 'standalone/service.mjs'), `
+      export function startStandalone({ onStartupStage }) {
+        onStartupStage('PRIVATE_SENTINEL')
+        throw Object.assign(new Error('PRIVATE_SENTINEL'), { code: 'PRIVATE_SENTINEL' })
+      }
+    `)
+    await expectFailure({ entry, directory }, 'START_FAILED')
+  })
+  await check('主数据目录不可用仍拒绝启动，不误报为服务锁冲突', async () => {
+    const directory = path.join(scratch, 'blocked')
+    fs.writeFileSync(directory, '')
+    // A regular file in place of a directory may also report EPERM on Windows.
+    const mkdirCode = file => {
+      try { fs.mkdirSync(file, { recursive: true, mode: 0o700 }) }
+      catch (error) { return error.code }
+      assert.fail('expected a file to block the directory')
+    }
+    await expectFailure({ directory }, 'DATA_DIRECTORY_CREATE_FAILED', mkdirCode(directory))
+  })
+  // Use the staged, copied service host, not just the source or a fake API.
+  const expectStudioPaused = async (directory, expectedCodes) => {
+    const instance = launch({ directory })
+    const handshake = await instance.ready()
+    assert.equal(handshake.protocol, 'ofm-desktop-ready/v1', [handshake.code, handshake.cause].filter(Boolean).join(': '))
+    const url = new URL(handshake.managementUrl)
+    const statusUrl = url.origin + '/api/management/local-hub/status'
+    assert.equal((await fetch(statusUrl)).status, 401)
+    const key = JSON.parse(fs.readFileSync(path.join(directory, 'settings.json'), 'utf8')).forwardKey
+    assert.equal((await fetch(statusUrl, { headers: { authorization: 'Bearer ' + key } })).status, 403)
+    const session = await fetch(url.origin + '/api/management/session', { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bootstrapToken: url.hash.slice('#login='.length) }) })
+    assert.equal(session.status, 200)
+    const headers = { cookie: session.headers.get('set-cookie').split(';', 1)[0] }
+    const status = await fetch(statusUrl, { headers })
+    assert.equal(status.status, 503)
+    assert.ok(expectedCodes.includes((await status.json()).error.code))
+    const summary = await fetch(url.origin + '/api/management/summary', { headers })
+    assert.equal(summary.status, 200)
+    assert.equal((await summary.json()).version, desktopVersion)
+    await instance.stop()
+    assert.equal(fs.existsSync(path.join(directory, 'service.lock')), false)
+  }
+  await check('工坊目录不可用时桌面管理仍可登录，工坊拒绝访问且用户文件保持不变', async () => {
+    const directory = fs.mkdtempSync(path.join(scratch, 'studio-blocked-'))
+    const file = path.join(directory, 'local-hub')
+    fs.writeFileSync(file, 'user data, not a studio directory')
+    await expectStudioPaused(directory, ['LH_STORAGE_UNSAFE', 'LH_STORAGE_FAILED'])
+    assert.equal(fs.readFileSync(file, 'utf8'), 'user data, not a studio directory')
+  })
+  if (process.platform === 'win32') {
+    await check('Windows 工坊有额外的显式权限时只禁用工坊，不接管目录', async () => {
+      const directory = fs.mkdtempSync(path.join(scratch, 'studio-acl-'))
+      const studio = path.join(directory, 'local-hub')
+      fs.mkdirSync(studio)
+      const sentinel = path.join(studio, 'kept.txt')
+      fs.writeFileSync(sentinel, 'keep')
+      const icacls = path.join(process.env.SystemRoot, 'System32', 'icacls.exe')
+      // Named built-in SID, independent of the runner language, in this private fixture only.
+      execFileSync(icacls, [studio, '/grant:r', '*S-1-5-32-544:(OI)(CI)F'], { windowsHide: true })
+      const powershell = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+      const rules = `$a=[System.IO.Directory]::GetAccessControl($env:OFM_TEST_ACL_DIR); @($a.GetAccessRules($true,$false,[System.Security.Principal.SecurityIdentifier]) | Where-Object {$_.IdentityReference.Value -eq 'S-1-5-32-544'}).Count`
+      const extraRules = () => Number(execFileSync(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand',
+        Buffer.from(rules, 'utf16le').toString('base64')], { env: { ...process.env, OFM_TEST_ACL_DIR: studio }, encoding: 'utf8', windowsHide: true }).trim())
+      const before = extraRules()
+      assert.ok(before > 0)
+      await expectStudioPaused(directory, ['LH_STORAGE_UNSAFE'])
+      assert.equal(extraRules(), before)
+      assert.equal(fs.readFileSync(sentinel, 'utf8'), 'keep')
+      assert.equal(fs.existsSync(path.join(studio, 'state')), false)
+    })
+  }
+  await check('管理端口监听失败给出阶段和系统码并释放锁', async () => {
+    const setup = path.join(scratch, 'port-error.mjs')
+    fs.writeFileSync(setup, fs.readFileSync(preload, 'utf8') + `
+      import http from 'node:http'
+      http.Server.prototype.listen = function () {
+        queueMicrotask(() => this.emit('error', Object.assign(new Error('PRIVATE_SENTINEL'), { code: 'EACCES' })))
+        return this
+      }
+    `)
+    await expectFailure({ directory: path.join(scratch, 'bind-failure'), setup }, 'PORT_BIND_FAILED', 'EACCES')
   })
   occupied.listen(0, '127.0.0.1'); await once(occupied, 'listening')
   let first, ready
@@ -98,6 +205,10 @@ try {
     assert.equal(response.status, 200)
     const summary = await fetch(`${url.origin}/api/management/summary`, { headers: { cookie: response.headers.get('set-cookie').split(';')[0] } })
     assert.equal(summary.status, 200)
+    assert.equal((await summary.json()).version, desktopVersion)
+    const health = await fetch(`${url.origin}/health`)
+    assert.equal(health.status, 200)
+    assert.equal((await health.json()).version, desktopVersion)
     const duplicate = await fetch(`${url.origin}/api/management/session`, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ bootstrapToken: new URLSearchParams(url.hash.slice(1)).get('login') }) })
     assert.equal(duplicate.status, 401)
@@ -106,6 +217,7 @@ try {
     const before = fs.readFileSync(path.join(dataDir, 'service.lock'))
     const second = launch(); const failure = await second.ready()
     assert.equal(failure.code, 'DATA_DIRECTORY_IN_USE')
+    assert.equal(failure.cause, 'EEXIST')
     const [code] = await second.exit; assert.equal(code, 1); children.delete(second.child)
     assert.deepEqual(fs.readFileSync(path.join(dataDir, 'service.lock')), before)
     assert.equal((await fetch(`http://127.0.0.1:${ready.port}/health`)).status, 200)
@@ -194,6 +306,30 @@ try {
       await recovered.stop()
     })
   }
+  await check('桌面图标为有效多尺寸 ICO，包含 16 至 256 像素图层', () => {
+    const icon = fs.readFileSync(path.join(repositoryRoot, 'packages/desktop/src-tauri/icons/icon.ico'))
+    assert.ok(icon.length >= 6, 'ICO 文件过短')
+    assert.equal(icon.readUInt16LE(0), 0, 'ICO 保留字段必须为 0')
+    assert.equal(icon.readUInt16LE(2), 1, 'ICO 类型必须为图标')
+    const count = icon.readUInt16LE(4)
+    assert.ok(count > 0, 'ICO 不得为空')
+    assert.ok(6 + count * 16 <= icon.length, 'ICO 目录超出文件长度')
+    const sizes = []
+    for (let index = 0; index < count; index++) {
+      const entry = 6 + index * 16
+      const width = icon.readUInt8(entry) || 256
+      const height = icon.readUInt8(entry + 1) || 256
+      const length = icon.readUInt32LE(entry + 8)
+      const offset = icon.readUInt32LE(entry + 12)
+      assert.equal(width, height, 'ICO 图层必须为正方形')
+      assert.ok(length > 0 && offset >= 6 + count * 16 && offset + length <= icon.length,
+        `ICO 图层 ${width}x${height} 的数据范围无效`)
+      sizes.push(`${width}x${height}`)
+    }
+    for (const size of ['16x16', '24x24', '32x32', '48x48', '64x64', '128x128', '256x256']) {
+      assert.ok(sizes.includes(size), `ICO 缺少 ${size} 图层，实际为 ${sizes.join(', ')}`)
+    }
+  })
   await check('桌面配置使用明确资源映射，启动不依赖系统 Node；标题栏 API 使用 v2', () => {
     const config = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'packages/desktop/src-tauri/tauri.conf.json')))
     assert.equal(config.bundle.resources['resources/service/'], 'service/')

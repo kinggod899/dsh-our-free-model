@@ -6,7 +6,7 @@
  */
 import crypto from 'node:crypto'
 import { foldAnthropicOutcome, countTokens } from './anthropic.js'
-import { forwardFailure } from './failure.js'
+import { forwardFailure } from './http.js'
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const invalid = message => { throw Object.assign(new Error(message), { statusCode: 400 }) }
@@ -249,6 +249,11 @@ function usageMetadata(usage = {}) {
 }
 
 function functionPart(call, declared, truncated = false) {
+  // A block that never learned a name is not a function the caller forgot to
+  // declare — it is an unexecutable fragment the harness already downgraded.
+  // Dropping it preserves the answer instead of turning the whole turn into a
+  // 502, and matches the Anthropic wire's nameless-call handling.
+  if (typeof call?.name !== 'string' || call.name === '') return null
   if (!declared.has(call.name)) upstreamError('model called a function that was not declared')
   let args
   try { args = typeof call.arguments === 'string' ? JSON.parse(call.arguments || '{}') : call.arguments ?? {} }

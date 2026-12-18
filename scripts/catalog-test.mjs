@@ -129,7 +129,11 @@ check('no release artifact is claimed before one exists',
 
 // ── integrity: the catalog digests are the release digests ────────────────────
 sub('integrity')
-const feedManifest = readJson('feed/manifest.json')
+const wire = readJson('feed/manifest.json')
+// main keeps a frozen compatibility transport for old updaters. The catalog
+// describes the full promoted tree, not the compressed transition chunks.
+// The tagged release gate still requires the original full manifest.
+const feedManifest = contributor && wire.base === 'bootstrap/' ? readJson('feed/released.json') : wire
 check('integrity version tracks the release manifest', integrity.version, feedManifest.version)
 check('integrity lists exactly the files the release manifest does',
   [integrity.algorithm, integrity.files?.length], ['sha256', feedManifest.files.length])
@@ -197,7 +201,7 @@ check('the seam is shipped', (pkg.files ?? []).includes('adapter'), true)
   check('a null entry is not an error', capabilityTagsOf(null), [])
   const tagged = buildCatalog(['deepseek-v4.1-flash-free', 'glm-5.3-flash-free'])
   check('every free-lane row carries a tags array', tagged.every(row => Array.isArray(row.tags)), true)
-  check('the 1M-window row is tagged long-context', tagged.find(row => row.id === 'deepseek-v4.1-flash-free').tags.includes('long-context'), true)
+  check('the safe 200K-window row is tagged long-context', tagged.find(row => row.id === 'deepseek-v4.1-flash-free').tags.includes('long-context'), true)
 }
 
 // ── the plugin still declares only what it cannot exist without ───────────────

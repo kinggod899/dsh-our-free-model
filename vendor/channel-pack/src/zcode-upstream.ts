@@ -1,3 +1,25 @@
+/*
+ * Provider config parsing adapted from magpie-community/plugins/packages/zcode/index.mjs
+ * MIT License — Copyright (c) 2026 magpie-community contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
 /**
  * ZCode 上游 HTTP 客户端（额度 / 签到 / 模型目录）。
  *
@@ -32,10 +54,12 @@
  * 所以要领额度必须**先补两条事件**，再查 preview，再 claim。
  */
 
+import { release as osRelease } from 'node:os'
 import type { ZcodeCredential } from './zcode.js'
-import { ZCODE_APP_VERSION_FALLBACK } from './zcode.js'
+import { discardResponseBody } from '../../../src/response-body.js'
+import { resolveZcodeAppVersion } from './zcode.js'
 import { hasZcodeUnusualActivity, parseZcodeBusinessCode } from './zcode-diagnostics.js'
-import type { ZcodeRemoteModelLike } from './zcode-product.js'
+import { ZCODE, type ZcodeRemoteModelLike } from './zcode-product.js'
 
 /** ZCode 平台 origin（官方默认）。 */
 export const ZCODE_ORIGIN = 'https://zcode.z.ai'
@@ -61,7 +85,20 @@ export function zcodeMessagesUrl(channel: 'start-plan' | 'coding-plan'): string 
 /** 额度余额端点（**需要 Authorization**）。 */
 export const ZCODE_BILLING_BALANCE_URL = `${ZCODE_ORIGIN}/api/v1/zcode-plan/billing/balance`
 
-/** 可领活动预览端点（**不需要 Authorization**）。 */
+/**
+ * 可领活动预览端点（**需要 Authorization**）。
+ *
+ * ⚠ 2026-11-25 实测纠偏：本文件早先注释写「不需要 Authorization」，与
+ * `fetchZcodeBalance` 的写法不一致。实测（同一账号、同一代理出口）：
+ *
+ * | 请求 | 结果 |
+ * |---|---|
+ * | 不带 `Authorization` | **HTTP 401**，空 body |
+ * | 带 `Authorization` | HTTP 200，`{"code":0,"msg":"","logid":…}` |
+ *
+ * 而 `fetchZcodeClaimablePlans` 只要 `!response.ok` 就 `return []` ——
+ * 于是「401」被折叠成「今天没有可领额度」，用户看到的永远是「暂无可领」。
+ */
 export const ZCODE_BILLING_PREVIEW_URL = `${ZCODE_ORIGIN}/api/v1/zcode-plan/billing/preview`
 
 /** 领取端点（**需要 Authorization + captcha**）。 */
@@ -74,6 +111,25 @@ export const ZCODE_EVENT_REPORT_URL = `${ZCODE_ORIGIN}/api/v1/event/report`
 export const ZCODE_CLIENT_CONFIGS_URL = `${ZCODE_ORIGIN}/api/v1/client/configs`
 
 /**
+ * 客户端平台键 —— 与官方 `nD()` 同口径：`${process.platform}-${process.arch}`。
+ *
+ * 官方客户端 `X-Platform` / `platform` 查询参数发的是 `win32-x64`，
+ * 而不是裸 `win32`（2026-11-25 在 `resources/app.asar` 里读到
+ * `function nD(){return `${process.platform}-${process.arch}`}`）。
+ * 裸 `win32` 实测也能过（200），但既然是对齐官方流量，就按官方口径发。
+ */
+export function zcodePlatformKey(): string {
+  return `${process.platform}-${process.arch}`
+}
+
+/** 官方 4.0 的 `X-Os-Category` 归一化：win32→windows / darwin→macos / 其余→linux。 */
+function zcodeOsCategory(): string {
+  if (process.platform === 'win32') return 'windows'
+  if (process.platform === 'darwin') return 'macos'
+  return 'linux'
+}
+
+/**
  * 构造 ZCode 的「来源标识」请求头。
  *
  * ⚠ 这些头是官方客户端在真实流量里发的。实测**它们不是 3012 的判据**
@@ -84,17 +140,23 @@ export function buildZcodeHeaders(
   credential: Pick<ZcodeCredential, 'device_mid' | 'app_version'>,
   options: { authorization?: string; json?: boolean; captcha?: { param: string; region: string } } = {},
 ): Record<string, string> {
-  const appVersion = credential.app_version ?? ZCODE_APP_VERSION_FALLBACK
+  // 官方 4.0 客户端把版本/通道/标题/agent 标识也算进准入指纹：旧 3.x 形态
+  // 会得到 HTTP 200 + `{"code":0}` 的静默空回执。通过 resolveZcodeAppVersion 与
+  // URL/请求体使用同一版本来源，将存量 3.x 凭据统一收敛为 4.0.0。
+  const appVersion = resolveZcodeAppVersion(credential.app_version)
   const headers: Record<string, string> = {
     'User-Agent': `ZCode/${appVersion}`,
     'HTTP-Referer': ZCODE_ORIGIN,
     'X-ZCode-App-Version': appVersion,
-    'X-Release-Channel': 'stable',
+    'X-Release-Channel': 'production',
+    'X-Title': 'Z Code@cli',
+    'X-ZCode-Agent': 'glm',
     'X-Client-Language': 'zh-CN',
     'X-Client-Timezone': 'Asia/Shanghai',
     'X-Device-Mid': credential.device_mid,
-    'X-Platform': 'win32',
-    'X-Os-Category': 'windows',
+    'X-Platform': zcodePlatformKey(),
+    'X-Os-Category': zcodeOsCategory(),
+    'X-Os-Version': osRelease(),
     'anthropic-version': '2023-06-01',
   }
   if (options.json !== false) headers['Content-Type'] = 'application/json'
@@ -261,7 +323,10 @@ export async function fetchZcodeBalance(
     method: 'GET',
     headers: buildZcodeHeaders(credential, { authorization: `Bearer ${credential.zcode_jwt}` }),
   }, 30_000)
-  if (!response.ok) return undefined
+  if (!response.ok) {
+    discardResponseBody(response)
+    return undefined
+  }
 
   let parsed: {
     code?: unknown
@@ -354,14 +419,17 @@ async function fetchClaimablePlans(
   fetchImpl: typeof fetch,
 ): Promise<ZcodeClaimablePlanSummary[]> {
   try {
-    const appVersion = credential.app_version ?? ZCODE_APP_VERSION_FALLBACK
+    const appVersion = resolveZcodeAppVersion(credential.app_version)
     const response = await fetchWithTimeout(
       fetchImpl,
-      `${ZCODE_BILLING_PREVIEW_URL}?app_version=${encodeURIComponent(appVersion)}&platform=win32`,
-      { method: 'GET', headers: buildZcodeHeaders(credential, { json: false }) },
+      `${ZCODE_BILLING_PREVIEW_URL}?app_version=${encodeURIComponent(appVersion)}&platform=${encodeURIComponent(zcodePlatformKey())}`,
+      { method: 'GET', headers: buildZcodeHeaders(credential, { json: false, authorization: `Bearer ${credential.zcode_jwt}` }) },
       15_000,
     )
-    if (!response.ok) return []
+    if (!response.ok) {
+      discardResponseBody(response)
+      return []
+    }
     const parsed = await response.json() as { data?: { plans?: unknown } }
     const raw = Array.isArray(parsed.data?.plans) ? parsed.data.plans : []
     const out: ZcodeClaimablePlanSummary[] = []
@@ -393,19 +461,20 @@ export async function reportZcodeActivation(
   credential: ZcodeCredential,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
-  const appVersion = credential.app_version ?? ZCODE_APP_VERSION_FALLBACK
+  const appVersion = resolveZcodeAppVersion(credential.app_version)
   for (const event of ['app_launch', 'app_daily_active']) {
     try {
-      await fetchWithTimeout(fetchImpl, ZCODE_EVENT_REPORT_URL, {
+      const response = await fetchWithTimeout(fetchImpl, ZCODE_EVENT_REPORT_URL, {
         method: 'POST',
         headers: buildZcodeHeaders(credential, { json: true }),
         body: JSON.stringify({
           event,
           device_mid: credential.device_mid,
-          platform: 'win32',
+          platform: zcodePlatformKey(),
           app_version: appVersion,
         }),
       }, 20_000)
+      discardResponseBody(response)
     } catch {
       // 上报失败不阻塞（下一次调用会再补）。
     }
@@ -417,13 +486,20 @@ export async function fetchZcodeClaimablePlans(
   credential: ZcodeCredential,
   fetchImpl: typeof fetch = fetch,
 ): Promise<readonly ZcodeClaimablePlan[]> {
-  const appVersion = credential.app_version ?? ZCODE_APP_VERSION_FALLBACK
-  const url = `${ZCODE_BILLING_PREVIEW_URL}?app_version=${encodeURIComponent(appVersion)}&platform=win32`
+  const appVersion = resolveZcodeAppVersion(credential.app_version)
+  const url = `${ZCODE_BILLING_PREVIEW_URL}?app_version=${encodeURIComponent(appVersion)}&platform=${encodeURIComponent(zcodePlatformKey())}`
   const response = await fetchWithTimeout(fetchImpl, url, {
     method: 'GET',
-    headers: buildZcodeHeaders(credential, { json: false }),
+    /**
+     * ★ 必须带 `Authorization`（2026-11-25 实测）：不带一律 401、body 为空，
+     * 于是下面的 `!response.ok` 把「没登录」静默折叠成「今天没有可领额度」。
+     */
+    headers: buildZcodeHeaders(credential, { json: false, authorization: `Bearer ${credential.zcode_jwt}` }),
   }, 25_000)
-  if (!response.ok) return []
+  if (!response.ok) {
+    discardResponseBody(response)
+    return []
+  }
   let parsed: { data?: { plans?: unknown } }
   try {
     parsed = await response.json() as typeof parsed
@@ -602,14 +678,17 @@ export async function fetchZcodeCaptchaConfig(
   credential: ZcodeCredential,
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ region: string; prefix: string; sceneId: string } | undefined> {
-  const appVersion = credential.app_version ?? ZCODE_APP_VERSION_FALLBACK
+  const appVersion = resolveZcodeAppVersion(credential.app_version)
   const url = `${ZCODE_CLIENT_CONFIGS_URL}?app_version=${encodeURIComponent(appVersion)}&platform=unknown`
   try {
     const response = await fetchWithTimeout(fetchImpl, url, {
       method: 'GET',
       headers: buildZcodeHeaders(credential, { authorization: `Bearer ${credential.zcode_jwt}`, json: false }),
     }, 20_000)
-    if (!response.ok) return undefined
+    if (!response.ok) {
+      discardResponseBody(response)
+      return undefined
+    }
     const parsed = await response.json() as {
       data?: { configs?: { captcha?: { region?: unknown; prefix?: unknown; sceneId?: unknown } } }
     }
@@ -664,17 +743,32 @@ export async function fetchZcodeModels(
   credential: ZcodeCredential,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ZcodeRemoteModelLike[] | undefined> {
-  const appVersion = credential.app_version ?? ZCODE_APP_VERSION_FALLBACK
+  const appVersion = resolveZcodeAppVersion(credential.app_version)
   const url = `${ZCODE_CLIENT_CONFIGS_URL}?app_version=${encodeURIComponent(appVersion)}&platform=unknown`
   try {
     const response = await fetchWithTimeout(fetchImpl, url, {
       method: 'GET',
       headers: buildZcodeHeaders(credential, { authorization: `Bearer ${credential.zcode_jwt}`, json: false }),
     }, 20_000)
-    if (!response.ok) return undefined
-    const parsed = await response.json() as { data?: { builtinModels?: unknown } }
+    if (!response.ok) {
+      discardResponseBody(response)
+      return undefined
+    }
+    const parsed = await response.json() as { data?: { builtinModels?: unknown; configs?: { builtin_provider_config_json?: unknown } } }
     const raw = parsed.data?.builtinModels
-    if (typeof raw !== 'object' || raw === null) return undefined
+    if (typeof raw !== 'object' || raw === null) {
+      const configUrl = parsed.data?.configs?.builtin_provider_config_json
+      if (typeof configUrl !== 'string') return undefined
+      let target: URL
+      try { target = new URL(configUrl) } catch { return undefined }
+      // 只允许官方目录地址，且绝不把登录凭据发送到目录主机。
+      if (target.protocol !== 'https:' || target.hostname !== 'cdn-zcode.z.ai' || target.port || target.username || target.password) return undefined
+      const configResponse = await fetchWithTimeout(fetchImpl, target.href, {
+        method: 'GET', redirect: 'error', headers: { 'User-Agent': `ZCode/${appVersion}` },
+      }, 8_000)
+      if (!configResponse.ok) { discardResponseBody(configResponse); return undefined }
+      return parseProviderConfig(await configResponse.json(), credential)
+    }
     /**
      * ⚠ `builtinModels` 是**对象**（键为序号）—— 实测：
      * `{"0": {...GLM-5.3}, "1": {...GLM-5.3-Flash}}`。
@@ -709,11 +803,10 @@ export async function fetchZcodeModels(
       models.push({
         id,
         name: typeof record.name === 'string' && record.name.length > 0 ? record.name : id,
-        // 缺字段时给保守值（0 会让 DSH 认为无窗口）。
-        contextWindow: contextWindow !== undefined && contextWindow > 0 ? contextWindow : 200_000,
-        maxTokens: maxCompletionTokens !== undefined && maxCompletionTokens > 0
-          ? maxCompletionTokens
-          : 32_768,
+        ...contextWindow !== undefined && Number.isSafeInteger(contextWindow) && contextWindow > 0
+          ? { contextWindow } : {},
+        ...maxCompletionTokens !== undefined && Number.isSafeInteger(maxCompletionTokens) && maxCompletionTokens > 0
+          ? { maxTokens: maxCompletionTokens } : {},
         supportsImage: vision,
         ...reasoningLevels !== undefined ? { reasoningLevels } : {},
         ...defaultReasoningLevel !== undefined ? { defaultReasoningLevel } : {},
@@ -737,4 +830,67 @@ function orderReasoningLevels(keys: readonly string[]): string[] {
   const known = order.filter((level) => keys.includes(level))
   const unknown = keys.filter((key) => !order.includes(key))
   return [...known, ...unknown]
+}
+
+/** 社区插件的 provider/model rules 形状；只输出现有路由能处理的模型。 */
+function parseProviderConfig(payload: unknown, credential: ZcodeCredential): ZcodeRemoteModelLike[] | undefined {
+  const obj = (v: unknown): Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {}
+  const array = (v: unknown): unknown[] => Array.isArray(v) ? v : []
+  const config = obj(obj(payload).config)
+  const providerRules = array(obj(config.providerConfigRules).providerRules)
+  const modelConfig = obj(config.modelConfigRules)
+  const builtinRules = array(modelConfig.builtinProviderModelRules)
+  const modelRules = array(modelConfig.modelRules)
+  const site = credential.coding_plan_key_zai ? 'zai'
+    : credential.coding_plan_key_bigmodel ? 'bigmodel'
+      : credential.coding_plan_location?.site ?? (credential.bigmodel_access_token ? 'bigmodel' : 'zai')
+  const allowedPlans = new Set<string>()
+  if (credential.zcode_jwt) {
+    allowedPlans.add('account:zai-start-plan')
+    allowedPlans.add('account:bigmodel-start-plan')
+  }
+  // 老账号可能尚未查找订阅密钥；保留可选模型，使用户能触发按需发现。
+  if (credential.coding_plan_key_zai || credential.coding_plan_key_bigmodel || credential.coding_plan_location
+      || credential.zai_access_token || credential.bigmodel_access_token) allowedPlans.add(`account:${site}-individual-coding-plan`)
+  const allowedIds = new Set(ZCODE.fallbackModels.map(model => model.id.toLowerCase()))
+  const names = new Map<string, string>()
+  for (const plan of allowedPlans) {
+    const current = new Map<string, string>()
+    const add = (value: unknown): void => {
+      if (typeof value === 'string' && allowedIds.has(value.toLowerCase())) current.set(value.toLowerCase(), value)
+    }
+    for (const raw of providerRules) {
+      const rule = obj(raw)
+      if (rule.providerId === plan) for (const id of array(rule.builtinModelIds)) add(id)
+    }
+    for (const raw of builtinRules) {
+      const rule = obj(raw)
+      if (rule.providerId !== plan || typeof rule.modelId !== 'string') continue
+      if (obj(rule.config).enabled === false) current.delete(rule.modelId.toLowerCase())
+      else add(rule.modelId)
+    }
+    for (const [id, name] of current) names.set(id, name)
+  }
+  const models: ZcodeRemoteModelLike[] = []
+  for (const id of names.values()) {
+    const fallback = ZCODE.fallbackModels.find(m => m.id.toLowerCase() === id.toLowerCase())
+    const model: ZcodeRemoteModelLike = { id, name: fallback?.name ?? id, supportsImage: fallback?.supportsImage ?? false }
+    for (const raw of modelRules) {
+      const rule = obj(raw)
+      if (typeof rule.modelMatch !== 'string' || rule.modelMatch.length > 256) continue
+      let matches = false
+      try { matches = new RegExp(`^(?:${rule.modelMatch})$`, 'i').test(id) } catch { continue }
+      if (!matches) continue
+      const spec = obj(rule.config), properties = obj(spec.properties), options = obj(spec.optionSpecs)
+      const context = num(properties.contextWindow), output = num(obj(options.maxOutputTokens).max)
+      if (context !== undefined && Number.isSafeInteger(context) && context > 0) model.contextWindow = context
+      if (output !== undefined && Number.isSafeInteger(output) && output > 0) model.maxTokens = output
+      const image = obj(properties.inputFormat).supportsImage
+      if (typeof image === 'boolean') model.supportsImage = image
+      const values = array(obj(options.reasoningLevel).values).filter((v): v is string => typeof v === 'string' && v.length > 0)
+      if (values.length) model.reasoningLevels = [...new Set(values.map(v => v === 'disabled' ? 'none' : v === 'enabled' ? 'high' : v))]
+    }
+    models.push(model)
+  }
+  return models.length ? models : undefined
 }

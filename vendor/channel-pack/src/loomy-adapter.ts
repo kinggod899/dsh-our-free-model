@@ -1,3 +1,4 @@
+import { dispatchAttempt, noteKind } from './account-health.js'
 import { withQueueAccountRotation } from './queue-rotation.js'
 import { checkQueuedResponse } from './model-queue.js'
 /**
@@ -12,7 +13,7 @@ import { checkQueuedResponse } from './model-queue.js'
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
-import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {
   GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk,
 } from '@deepseek-ai/dsh-llm'
@@ -29,6 +30,7 @@ import {
   type LoomyCredential,
 } from './loomy.js'
 import { LOOMY, type LoomyFallbackModel, type LoomyProduct } from './loomy-product.js'
+import { LoomyProbeUnavailableError } from './loomy-auth.js'
 import {
   registerAdapterIdempotent,
 } from './llm-register-compat.js'
@@ -43,6 +45,9 @@ import {
 
 /** 本适配器注册的 provider 路由名（等价于 `LOOMY.id`）。 */
 export const PROVIDER = 'loomy'
+
+/** 探测失败后的旧凭据宽限，覆盖排队包装层的 30 分钟等待上限。 */
+const PROBE_DEFERRAL_MS = 30 * 60_000
 
 /** 远端模型条目（已归一）。 */
 export interface LoomyRemoteModel {
@@ -122,8 +127,12 @@ function readReasoningEfforts(entry: Record<string, unknown>): string[] {
 /** 把 `capabilities.input_modalities` 读成小写字符串数组。 */
 function readInputModalities(entry: Record<string, unknown>): string[] {
   const capabilities = entry.capabilities
-  if (typeof capabilities !== 'object' || capabilities === null) return []
-  const raw = (capabilities as Record<string, unknown>).input_modalities
+  const caps = typeof capabilities === 'object' && capabilities !== null ? capabilities as Record<string, unknown> : {}
+  const modalities = typeof entry.modalities === 'object' && entry.modalities !== null ? entry.modalities as Record<string, unknown> : {}
+  const architecture = typeof entry.architecture === 'object' && entry.architecture !== null ? entry.architecture as Record<string, unknown> : {}
+  // Match the community catalog reader's ordered input modality sources.
+  // Source and MIT license: ./loomy-magpie-license.txt.
+  const raw = [caps.input_modalities, modalities.input, architecture.input_modalities, entry.input_modalities].find(Array.isArray)
   if (!Array.isArray(raw)) return []
   return raw.filter((item): item is string => typeof item === 'string').map((item) => item.toLowerCase())
 }
@@ -148,7 +157,8 @@ export function parseLoomyRemoteModels(payload: unknown): LoomyRemoteModel[] {
     const entry = item as Record<string, unknown>
     const id = String(entry.id)
     const rawName = typeof entry.name === 'string' && entry.name.length > 0 ? entry.name : id
-    const contextWindow = Number(entry.context_length)
+    const limit = typeof entry.limit === 'object' && entry.limit !== null ? entry.limit as Record<string, unknown> : {}
+    const contextWindow = Number(entry.context_window ?? entry.context_length ?? limit.context)
     const capabilities = typeof entry.capabilities === 'object' && entry.capabilities !== null
       ? entry.capabilities as Record<string, unknown>
       : {}
@@ -158,7 +168,7 @@ export function parseLoomyRemoteModels(payload: unknown): LoomyRemoteModel[] {
       id,
       name: loomyDisplayName(rawName),
       contextWindow: Number.isFinite(contextWindow) && contextWindow > 0 ? contextWindow : 0,
-      supportsImage: readInputModalities(entry).includes('image'),
+      supportsImage: typeof capabilities.vision === 'boolean' ? capabilities.vision : readInputModalities(entry).includes('image'),
       supportsThinking: capabilities.reasoning === true,
       // ⚠️ 档位缺失时**不写这两个键**（而不是写空数组）：下游据此区分
       // 「该模型不提供档位」与「提供了但为空」。
@@ -207,7 +217,7 @@ export interface LoomyAdapterOptions {
    * ⚠️ Loomy **没有 refresh 端点**，故实现只做**有效性探测**并在失效时抛错，
    * 不会（也无法）续期。
    */
-  refresh: (accountId?: string, reason?: 'auth') => Promise<LoomyCredential | void>
+  refresh: (accountId?: string, reason?: 'auth', signal?: AbortSignal) => Promise<LoomyCredential | void>
   nextAccount?: (
     modelId: string,
     tried: ReadonlySet<string>,
@@ -234,6 +244,11 @@ export class LoomyAdapter extends LlmAdapter {
   private remoteModels: LoomyRemoteModel[] | undefined
   /** 目录加载闸门：并发去重 + 失败/空结果冷却（见 `remote-catalog-gate.ts`）。 */
   private readonly catalogGate = new RemoteCatalogGate()
+  /**
+   * 探测失败后的宽限：同一账号在接下来的取凭据过程中直接用旧值，
+   * 避免排队重启（或连续请求）把三次探测放大成三轮，并撞上刷新预算。
+   */
+  private readonly probeDeferredUntil = new Map<string, number>()
 
   constructor(private readonly options: LoomyAdapterOptions) {
     super()
@@ -417,14 +432,25 @@ export class LoomyAdapter extends LlmAdapter {
     let accountId = credential === undefined ? undefined
       : await this.options.accountPool?.findAccountIdByCredential(this.product.id, credential.access_token)
     if (credential === undefined || isLoomyExpired(credential)) {
-      credential = await this.options.refresh(accountId || undefined)
-        ?? await this.options.resolveCredential(options.model)
+      const key = accountId ?? 'default'
+      if ((this.probeDeferredUntil.get(key) ?? 0) <= Date.now()) {
+        try {
+          const refreshed = await this.options.refresh(accountId || undefined, undefined, options.signal)
+          this.probeDeferredUntil.delete(key)
+          credential = refreshed ?? await this.options.resolveCredential(options.model)
+        } catch (error) {
+          if (!(error instanceof LoomyProbeUnavailableError)) throw error
+          this.probeDeferredUntil.set(key, Date.now() + PROBE_DEFERRAL_MS)
+          credential = await this.options.resolveCredential(options.model)
+        }
+      }
     }
     if (credential === undefined || credential.access_token.length === 0) {
       throw new LlmError('loomy: no usable credential; log in first', 'MISSING_CREDENTIAL')
     }
 
     const messages = serializeMessages(options.messages, imageUrls)
+    rewriteLoomyLegacyImages(options.model, messages)
 
     /**
      * 前置 system 消息（若有）。
@@ -482,13 +508,13 @@ export class LoomyAdapter extends LlmAdapter {
     /** 发送一次 chat 请求。 */
     const send = async (token: string): Promise<Response> => {
       try {
-        return await this.fetchImpl(`${this.product.apiBase}/chat/completions`, {
+        return await dispatchAttempt(() => this.fetchImpl(`${this.product.apiBase}/chat/completions`, {
           method: 'POST',
           // ⚠️ chat 端点只认 Bearer（业务端点才认 token），这里两个都发。
           headers: loomyChatHeaders(token),
           body: buildBody(),
           signal: options.signal,
-        }).then(checkQueuedResponse)
+        }), accountId).then(checkQueuedResponse)
       } catch (error) {
         if (options.signal?.aborted) throw error
         if (isTransportError(error)) {
@@ -507,20 +533,21 @@ export class LoomyAdapter extends LlmAdapter {
       if (accountId) tried.add(accountId)
       let emitted = false
       try {
-        let response = await send(credential.access_token)
-        if (response.status === 401 || response.status === 403) {
-          await response.body?.cancel()
-          credential = await this.options.refresh(accountId || undefined, 'auth')
-            ?? await this.options.resolveCredential(options.model)
-          if (credential === undefined || credential.access_token.length === 0) {
-            throw new LlmError('loomy: credential expired and refresh failed', 'AUTH', { status: response.status })
-          }
-          response = await send(credential.access_token)
-        }
+        const response = await send(credential.access_token)
         if (!response.ok) {
           const errorText = await response.text().catch(() => '')
+          let payload: unknown
+          try { payload = JSON.parse(errorText) } catch {}
+          throwIfLoomyAuthError(payload)
+          if ([400, 413, 422].includes(response.status) && /内容太长(了)?|内容过长/.test(errorText)) {
+            throw new LlmError(`loomy: 上下文超出长度限制：${errorDetail(errorText)}`, CONTEXT_WINDOW_EXCEEDED_CODE, { status: response.status })
+          }
+          // A bare 401/403 can come from an intermediary and is not a login verdict.
+          if (response.status === 401 || response.status === 403) {
+            throw new LlmError(`loomy: 请求被拒绝（HTTP ${response.status}），无法判断登录状态：${errorDetail(errorText)}`, 'SERVER', { status: response.status })
+          }
           let quota = response.status === 402
-          try { quota ||= isLoomyQuotaError(JSON.parse(errorText)) } catch {}
+          if (typeof payload === 'object' && payload !== null && !Array.isArray(payload)) quota ||= isLoomyQuotaError(payload as Record<string, unknown>)
           throw new LlmError(
             `loomy: ${errorDetail(errorText)}`,
             quota ? 'QUOTA_EXCEEDED' : httpErrorCode(response.status),
@@ -532,6 +559,7 @@ export class LoomyAdapter extends LlmAdapter {
           firstTokenTimeoutMs: resolveFirstTokenTimeoutMs(),
           chunkTimeoutMs: resolveChunkTimeoutMs(),
           isQuotaError: isLoomyQuotaError,
+          throwIfError: throwIfLoomyAuthError,
           ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
         })) {
           emitted = true
@@ -540,6 +568,7 @@ export class LoomyAdapter extends LlmAdapter {
         return
       } catch (error) {
         if (options.signal?.aborted || !(error instanceof LlmError) || error.code !== 'QUOTA_EXCEEDED') throw error
+        noteKind('quota')
         if (accountId) {
           await this.options.accountPool?.updateModelRateLimit(accountId, options.model, nextUtc8DayStartMs())
         }
@@ -551,6 +580,44 @@ export class LoomyAdapter extends LlmAdapter {
         if (isLoomyExpired(credential)) credential = await this.options.refresh(accountId) ?? credential
       }
     }
+  }
+}
+
+// Adapted from magpie-community/plugins packages/loomy/index.mjs
+// prefersTagFormat/rewriteImagesToTags; see ./loomy-magpie-license.txt.
+function rewriteLoomyLegacyImages(model: string, messages: Array<Record<string, unknown>>): void {
+  const name = model.toLowerCase().replace(/^.*\//, '')
+  if (!/^deepseek-v4-flash(?:-0731)?$/.test(name)) return
+  for (const message of messages) {
+    if (!Array.isArray(message.content)) continue
+    const parts = message.content as Array<Record<string, unknown>>
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const part = parts[i]
+      if (part?.type !== 'image_url') continue
+      const image = part.image_url
+      const url = typeof image === 'string' ? image
+        : typeof image === 'object' && image !== null ? (image as Record<string, unknown>).url : undefined
+      if (typeof url !== 'string' || !url.startsWith('data:')) continue
+      const marker = `<image_base64>${url}</image_base64>`
+      parts.splice(i, 1)
+      const previous = i > 0 ? parts[i - 1] : undefined
+      const following = parts[i]
+      if (previous?.type === 'text') previous.text = `${String(previous.text ?? '')}\n${marker}`
+      else if (following?.type === 'text') following.text = `${marker}\n${String(following.text ?? '')}`
+      else parts.splice(i, 0, { type: 'text', text: marker })
+    }
+  }
+}
+
+// Adapted from magpie-community/plugins packages/loomy/index.mjs
+// (businessRefusal/deniedStatus); license: ./loomy-magpie-license.txt.
+function throwIfLoomyAuthError(value: unknown): void {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return
+  const payload = value as Record<string, unknown>
+  if (payload.choices !== undefined) return
+  const code = String(payload.code ?? '')
+  if (code === '100002' || code === '020002') {
+    throw new LlmError(`loomy: 登录已失效，请重新登录（${code}）`, 'AUTH')
   }
 }
 

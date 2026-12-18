@@ -1,4 +1,8 @@
+import { retryAfterMsFromResponse } from './retry-after.js'
+import { QUOTA_FALLBACK_MS, cooldownMs } from '../../../src/account-health.js'
+import { dispatchAttempt, noteKind } from './account-health.js'
 import { throwIfModelQueued } from './model-queue.js'
+import { discardResponseBody } from '../../../src/response-body.js'
 import { withQueueAccountRotation } from './queue-rotation.js'
 import { checkQueuedResponse } from './model-queue.js'
 /**
@@ -37,6 +41,7 @@ import { projectRequestImage, type ImageRequestTarget } from './image-budget.js'
 import {
   classifyLobsteraiError,
   classifyLobsteraiStreamError,
+  parseLobsteraiSuspendedResetAt,
   recordsLobsteraiRateLimit,
   shouldRotateLobsteraiAccount,
   type LobsteraiErrorKind,
@@ -79,7 +84,7 @@ const EFFORT_NAMES: Readonly<Record<string, string>> = {
  * 取值与 `parseRateLimitError` 内部 JSON 路径下的 fallback 一致，
  * 避免同一场景在不同路径给出不同的冷却时长。
  */
-const LOBSTERAI_RATE_LIMIT_FALLBACK_MS = 3_600_000
+const LOBSTERAI_RATE_LIMIT_FALLBACK_MS = QUOTA_FALLBACK_MS
 
 /**
  * 单次请求最多换几个账号（含首次），对齐 Go 的 `MaxRotate`。
@@ -257,7 +262,14 @@ export function parseLobsteraiModels(body: unknown): LobsteraiRemoteModel[] {
     const model: LobsteraiRemoteModel = { id, name: name.length > 0 ? name : id }
 
     // 可选字段：只在远端确实给出合法值时才带上（见接口注释的「不编造值」约定）。
+    // The community catalog also accepts the upstream list of context options.
+    // When a direct value is absent, expose the largest valid advertised option.
+    const contextOptions = Array.isArray(record.contextWindowOptions)
+      ? record.contextWindowOptions.filter((value): value is number =>
+          typeof value === 'number' && Number.isFinite(value) && value > 0)
+      : []
     const contextWindow = readNumberField(record, 'contextWindow')
+      ?? (contextOptions.length > 0 ? contextOptions.reduce((largest, value) => Math.max(largest, value), 0) : undefined)
     if (contextWindow !== undefined && contextWindow > 0) model.contextWindow = contextWindow
     const maxTokens = readNumberField(record, 'maxTokens')
     if (maxTokens !== undefined && maxTokens > 0) model.maxTokens = maxTokens
@@ -610,6 +622,23 @@ function buildLobsteraiFailure(input: LobsteraiFailureInput): LlmError {
     return new LlmError(`${prefix}（${detail}）`, 'QUOTA_EXCEEDED', { status })
   }
 
+  // 临时停用（200 + 流内错误帧）与 403 封号同源：上游给了恢复时刻，但反复重试
+  // 或继续换号会把「暂时」变成「永久」。文案必须把时刻说清楚，并明确请用户
+  // 别再硬试、改走官方客户端 —— 否则用户只会看到一个可重试的 SERVER 错误，
+  // 然后靠重试把自己的账号推到封号（issue #850）。
+  if (kind === 'suspended') {
+    const resetAtMs = parseLobsteraiSuspendedResetAt(text)
+    const when = resetAtMs === null
+      ? '上游未给出可解析的恢复时刻'
+      : `预计 ${new Date(resetAtMs).toLocaleString('zh-CN')} 恢复`
+    return new LlmError(
+      `lobsterai: 账号被上游风控暂时停用，${when}；请避免连续重试，`
+        + `并改用有道龙虾官方客户端或官网访问（${detail}）`,
+      'PERMISSION',
+      { status: status === 0 ? 403 : status },
+    )
+  }
+
   // 风控停用不是「等一下就好」：换号不解决、额度次日也不会恢复。
   // 必须让用户知道该去平台申诉或换平台，否则只会反复重试（issue #850）。
   if (kind === 'banned') {
@@ -942,8 +971,13 @@ export class LobsteraiAdapter extends LlmAdapter {
     // 1. 获取凭据（过期则先静默续期）
     let credential = await this.options.resolveCredential(options.model)
     if (credential === undefined || isLobsteraiExpired(credential)) {
-      await this.options.refresh()
-      credential = await this.options.resolveCredential(options.model)
+      const accountId = credential !== undefined && this.options.accountPool !== undefined
+        ? await this.options.accountPool.findAccountIdByCredential(this.product.id, credential.access_token).catch(() => '')
+        : ''
+      await this.options.refresh(accountId || undefined)
+      credential = accountId !== '' && this.options.accountPool !== undefined
+        ? await this.options.accountPool.resolveCredentialForAccount(accountId) as unknown as LobsteraiCredential | undefined
+        : await this.options.resolveCredential(options.model)
     }
     if (credential === undefined || credential.access_token.length === 0) {
       throw new LlmError('lobsterai: no usable credential; log in first', 'MISSING_CREDENTIAL')
@@ -967,6 +1001,11 @@ export class LobsteraiAdapter extends LlmAdapter {
       } catch (error) {
         console.warn('[lobsterai] 账号匹配失败（不影响本次请求）:', error)
       }
+    }
+
+    const suspendedUntil = this.options.accountPool?.findAccount?.(currentAccountId)?.suspendedUntil
+    if (suspendedUntil && suspendedUntil > Date.now()) {
+      throw new LlmError(`lobsterai: 账号暂时停用，预计 ${new Date(suspendedUntil).toLocaleString('zh-CN')} 恢复`, 'PERMISSION', { status: 403 })
     }
 
     // 3. 构造请求体
@@ -1003,13 +1042,31 @@ export class LobsteraiAdapter extends LlmAdapter {
       bodyObj.reasoning_effort = options.reasoningEffort
     }
 
+    // Kimi K3's community adapter has a distinct request contract; other models
+    // keep the existing behavior. Source and MIT notice: lobsterai-magpie-license.txt.
+    const normalizedModel = options.model.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (normalizedModel === 'kimik3' || normalizedModel === 'kimik3youdaoinner') {
+      delete bodyObj.temperature
+      bodyObj.reasoning_effort = 'max'
+      for (const message of messages) {
+        if (message.role === 'assistant' && Array.isArray(message.tool_calls)
+          && message.tool_calls.length > 0 && !('reasoning_content' in message)) {
+          message.reasoning_content = ''
+        }
+      }
+    }
+
     const body = JSON.stringify(bodyObj)
 
-    // 4. 发送请求（401/403 时刷新一次凭据后重试）
+    // 4. 401 may indicate an expired token. 403 can be a restriction or
+    // permission failure, so leave it to the normal error classifier.
     let response = await this.send(credential, body, options)
-    if (!response.ok && (response.status === 401 || response.status === 403)) {
-      await this.options.refresh(undefined, 'auth')
-      const refreshed = await this.options.resolveCredential(options.model)
+    if (!response.ok && response.status === 401) {
+      discardResponseBody(response)
+      await this.options.refresh(currentAccountId || undefined, 'auth')
+      const refreshed = currentAccountId !== '' && this.options.accountPool !== undefined
+        ? await this.options.accountPool.resolveCredentialForAccount(currentAccountId) as unknown as LobsteraiCredential | undefined
+        : await this.options.resolveCredential(options.model)
       if (refreshed === undefined || refreshed.access_token.length === 0) {
         throw new LlmError('lobsterai: credential expired and refresh failed', 'AUTH', { status: response.status })
       }
@@ -1086,43 +1143,46 @@ export class LobsteraiAdapter extends LlmAdapter {
         lastKind = classifyLobsteraiError(lastStatus, lastText)
       }
 
-      // 用**本轮**的 kind 判断是否该记徽章：只有 Go 里真正 `Cooldown(...)`
-      // 的三类才记（见 `recordsLobsteraiRateLimit` 的说明），且必须记在
-      // **真正失败的那个账号**上 —— currentAccountId 在下面会被推进到下一个账号。
+      // 用**本轮**的 kind 判断是否该记徽章：`recordsLobsteraiRateLimit` 为真的
+      // 类别才记（Go 的 Cooldown 三类 + 本插件新增的 banned/suspended），且必须
+      // 记在**真正失败的那个账号**上 —— currentAccountId 在下面会被推进到下一个账号。
+      noteKind(lastKind)
       if (currentAccountId && recordsLobsteraiRateLimit(lastKind)) {
         // 两层取值：优先 `parseRateLimitError` 从错误体里抠出**服务端声明的**
         // 重置时刻；抠不到则用本地兜底。两者都要能落地 ——
         // 若在抠不到时直接跳过记录，UI 上就不会出现任何限流标记，
         // 「重测/重置」按钮也就无从操作。
         const parsed = parseRateLimitError(lastText, options.model)
+        // 临时停用的恢复时刻**只**写在纯文本正文里（「预计于 … (UTC+08:00) 恢复」），
+        // `parseRateLimitError` 的 JSON +「将在 / reset at」口径一个都不满足，
+        // 只会返回 null；不单独解析就会落成 1 小时兜底，徽章显示一个假的
+        // 恢复时刻 —— 比没有徽章更糟（#850）。
+        const suspendedResetAtMs = lastKind === 'suspended'
+          ? parseLobsteraiSuspendedResetAt(lastText)
+          : null
         await this.options.accountPool!.updateModelRateLimit(
           currentAccountId,
           parsed?.modelId ?? options.model,
-          // `parseRateLimitError` 内部要求错误体是 JSON（它 `JSON.parse` 取 msg），
-          // 而部分上游/网关会用**纯文本** 429。此时它返回 null，这里用
-          // 「1 小时后」兜底 —— 与它自己 JSON 路径下的 fallback 同一口径，
-          // 也与本插件「标记只是快照、可主动重测」的语义一致。
-          parsed?.resetTimeMs ?? Date.now() + LOBSTERAI_RATE_LIMIT_FALLBACK_MS,
+          // The server's suspension/quota reset is authoritative. Only a
+          // short rate limit uses Retry-After or the shared soft fallback.
+          lastKind === 'soft-rate'
+            ? Date.now() + cooldownMs(this.product.id, 'rate_limit', retryAfterMsFromResponse(response.headers))
+            : suspendedResetAtMs ?? parsed?.resetTimeMs ?? Date.now() + LOBSTERAI_RATE_LIMIT_FALLBACK_MS,
+          lastKind === 'suspended',
         )
       }
 
       // 无账号池（或策略判定不该轮转）：如实报错，不做换号。
+      //
+      // `banned`（403 封号）与 `suspended`（200 流内临时停用）都由
+      // `shouldRotateLobsteraiAccount` 返回 false：上游按账号主体判定，同批
+      // 同源账号往往被连带停用，逐个试只会把剩下能用的号一起打进风控
+      // （issue #850）。止损判定只保留在那个函数里 —— 2.8.9 曾在这里手写
+      // `if (lastKind === 'banned') throw`，与函数语义分裂，现已删除。
       if (!this.options.accountPool || !shouldRotateLobsteraiAccount(lastKind)) {
         throw buildLobsteraiFailure({
           kind: lastKind, status: lastStatus, text: lastText,
           model: options.model, fromStream: lastFromStream, exhausted: false,
-        })
-      }
-
-      // 风控停用**立即止损**，不再换号（issue #850）。
-      //
-      // 上游是按「账号主体」判定的，同一批同源账号往往被连带停用；逐个试完
-      // 只会把剩下能用的号一起打进风控，还让用户等满 3 轮。额度用完可以等
-      // 次日、可以换号，封号不行 —— 这里如实把「需要申诉/换平台」报给用户。
-      if (lastKind === 'banned') {
-        throw buildLobsteraiFailure({
-          kind: lastKind, status: lastStatus, text: lastText,
-          model: options.model, fromStream: lastFromStream, exhausted: true,
         })
       }
 
@@ -1171,12 +1231,12 @@ export class LobsteraiAdapter extends LlmAdapter {
     const clientVersion = await this.clientVersion()
     const headers = new Headers(lobsteraiChatHeaders(credential, this.product, clientVersion))
     try {
-      return await this.fetchImpl(`${this.product.apiBase}${LOBSTERAI_CHAT_PATH}`, {
+      return await dispatchAttempt(() => this.fetchImpl(`${this.product.apiBase}${LOBSTERAI_CHAT_PATH}`, {
         method: 'POST',
         headers,
         body,
         signal: options.signal,
-      }).then(checkQueuedResponse)
+      })).then(checkQueuedResponse)
     } catch (error) {
       if (options.signal?.aborted) throw error
       if (isTransportError(error)) {

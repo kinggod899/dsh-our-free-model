@@ -4,12 +4,12 @@
  * The plugin already owns three model lanes whose ids it mints itself: the
  * anonymous free lane, the EAC co-paid lane and the Kilo channel. This module
  * adds a fourth, orthogonal namespace — upstream providers a user reaches with
- * their own key, or, for the keyless and local ones, with no account at all.
+ * their own key, or no credential when the provider declares keyless access.
  * The data lives in `registry.json` so a provider can be added, corrected or
  * dropped in one diffable file; nothing in this module reaches the network, and
  * a record's `source` field names which of the two vetted catalogs it came from.
  *
- * Composite ids are `provider/model`, e.g. `nvidia_nim/nvidia/nemotron-3-super-120b-a12b`
+ * Composite ids are `provider/model`, e.g. `eac_models/eac/nemotron-3-super-120b-a12b`
  * (model ids may themselves contain slashes — `openai/gpt-oss-20b` is one model).
  * The registry's provider ids never collide with the ids the other lanes mint:
  * the free lane's ids carry no slash, and the channel lanes' `org/model` rows are
@@ -31,12 +31,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pausedProvider } from '../eac-compat.js'
 import { isDeniedChannel } from '../magpie-policy.js'
 
 /** The three wire formats the registry can name. */
 export const FORMAT_VALUES = Object.freeze(['openai-chat', 'openai-responses', 'anthropic-messages'])
 
-/** How a provider is made available; `none` covers the keyless and local rows. */
+/** How a provider authenticates; local endpoints may also require an API key. */
 export const AUTH_KINDS = Object.freeze(['apiKey', 'none', 'oauth', 'adc'])
 
 /**
@@ -100,6 +101,15 @@ function resolve(provider) {
 export function getProvider(id) {
   return typeof id === 'string' ? BY_ID.get(id.trim()) ?? null : null
 }
+
+// Provider configuration is a separate, user-managed surface. The EAC catalog
+// has its own authenticated entry and never needs to expose the upstream host.
+export function isUserProvider(provider) {
+  return provider != null && !pausedProvider(provider.id)
+}
+
+// The offline evidence is retained for migration, never advertised as a usable catalog.
+export function eacModelPreview() { return [] }
 
 /**
  * Filter providers for a picker. Every option is optional and independent;

@@ -1,3 +1,5 @@
+import { cooldownMs } from '../../../src/account-health.js'
+import { dispatchAttempt, noteKind } from './account-health.js'
 import { withQueueAccountRotation } from './queue-rotation.js'
 import { checkQueuedResponse } from './model-queue.js'
 /**
@@ -35,6 +37,7 @@ import { AccountPool, providerCatalogVisible } from './account-pool.js'
 import { RemoteCatalogGate } from './remote-catalog-gate.js'
 import { settingsNamespaceFor } from './settings-compat.js'
 import { nextUtc8DayStartMs } from './model-queue.js'
+import { retryAfterMsFromResponse } from './retry-after.js'
 import { isRaccoonExpired, type RaccoonCredential } from './raccoon.js'
 import {
   RACCOON,
@@ -43,6 +46,8 @@ import {
   RACCOON_EFFORT_OFF,
   RACCOON_EFFORT_ON,
   RACCOON_REASONING_EFFORTS,
+  RACCOON_ACCOUNT_RESTRICTED_MESSAGE,
+  isRaccoonAccountRestricted,
   type RaccoonFallbackModel,
   type RaccoonProduct,
 } from './raccoon-product.js'
@@ -61,6 +66,21 @@ import {
 
 /** 本适配器注册的 provider 路由名（等价于 `RACCOON.id`）。 */
 export const PROVIDER = 'raccoon'
+
+function throwIfAccountRestricted(payload: unknown, status?: number): void {
+  if (isRaccoonAccountRestricted(payload)) {
+    throw new LlmError(RACCOON_ACCOUNT_RESTRICTED_MESSAGE, 'ACCOUNT_RESTRICTED', { status })
+  }
+}
+
+// Both HTTP and stream failures share the 60 s fallback and 15 min ceiling.
+function rateLimitCooldownFromHeaders(headers: { get(name: string): string | null }): number {
+  return cooldownMs('raccoon', 'rate_limit', retryAfterMsFromResponse(headers))
+}
+
+function rateLimitCooldownFromError(error: LlmError): number {
+  return cooldownMs('raccoon', 'rate_limit', error.failure?.providerRetryAfterMs)
+}
 
 function isQuotaError(data: Record<string, unknown>): boolean {
   const error = typeof data.error === 'object' && data.error !== null
@@ -454,7 +474,7 @@ export class RaccoonAdapter extends LlmAdapter {
     /** 发送一次 chat 请求。 */
     const send = async (): Promise<Response> => {
       try {
-        return await this.fetchImpl(
+        return await dispatchAttempt(() => this.fetchImpl(
           `${this.product.apiBase}${this.product.llmApiPrefix}/chat/completions`,
           {
             method: 'POST',
@@ -462,7 +482,7 @@ export class RaccoonAdapter extends LlmAdapter {
             body: buildBody(),
             signal: options.signal,
           },
-        ).then(checkQueuedResponse)
+        ), accountId).then(checkQueuedResponse)
       } catch (error) {
         if (options.signal?.aborted) throw error
         if (isTransportError(error)) {
@@ -483,7 +503,7 @@ export class RaccoonAdapter extends LlmAdapter {
       try {
         let response = await send()
         if (response.status === 401 || response.status === 403) {
-          await response.body?.cancel()
+          throwIfAccountRestricted(await response.text().catch(() => ''), response.status)
           const refreshed = await this.options.refresh(accountId || undefined, 'auth')
             ?? await this.options.resolveCredential(options.model)
           if (refreshed === undefined || refreshed.access_token.length === 0) {
@@ -494,12 +514,28 @@ export class RaccoonAdapter extends LlmAdapter {
         }
         if (!response.ok) {
           const errorText = await response.text().catch(() => '')
+          throwIfAccountRestricted(errorText, response.status)
           let quota = response.status === 402
           try { quota ||= isQuotaError(JSON.parse(errorText)) } catch {}
+          /**
+           * 429 = 短时频率限制（不是当日额度耗尽）。
+           *
+           * 上游实测形态见 issue #782：
+           * `{"error":{"code":"user_model_rate_limited",
+           * "message":"您的模型请求频率超限，请稍后重试","type":"rate_limit_error"}}`。
+           * 把它带成 `RATE_LIMIT` 后，下面的 catch 会给当前账号记短冷却并换号。
+           * `Retry-After`（秒数或 HTTP 日期）是首选；没有就 60s，并夹到 15min。
+           */
+          const retryAfterMs = !quota && response.status === 429
+            ? rateLimitCooldownFromHeaders(response.headers)
+            : undefined
           throw new LlmError(
             `raccoon: ${errorDetail(errorText)}`,
             quota ? 'QUOTA_EXCEEDED' : httpErrorCode(response.status),
-            { status: response.status },
+            {
+              status: response.status,
+              ...retryAfterMs === undefined ? {} : { providerRetryAfterMs: retryAfterMs },
+            },
           )
         }
         for await (const chunk of consumeOpenAiSse(response, { signal: options.signal }, {
@@ -507,6 +543,7 @@ export class RaccoonAdapter extends LlmAdapter {
           firstTokenTimeoutMs: resolveFirstTokenTimeoutMs(),
           chunkTimeoutMs: resolveChunkTimeoutMs(),
           isQuotaError,
+          throwIfError: payload => throwIfAccountRestricted(payload, response.status),
           ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
         })) {
           emitted = true
@@ -514,11 +551,22 @@ export class RaccoonAdapter extends LlmAdapter {
         }
         return
       } catch (error) {
-        if (options.signal?.aborted || !(error instanceof LlmError) || error.code !== 'QUOTA_EXCEEDED') throw error
+        if (options.signal?.aborted || !(error instanceof LlmError)) throw error
+        const quota = error.code === 'QUOTA_EXCEEDED'
+        // 429/RATE_LIMIT 与 402/QUOTA_EXCEEDED 都参与换号，但冷却语义不能混用：
+        // 前者是短时限流（Retry-After 或 60s），后者是当日额度耗尽（次日 UTC+8 零点）。
+        if (!quota && error.code !== 'RATE_LIMIT') throw error
+        noteKind(quota ? 'quota' : 'soft-rate')
         if (accountId) {
-          await this.options.accountPool?.updateModelRateLimit(accountId, options.model, nextUtc8DayStartMs())
+          await this.options.accountPool?.updateModelRateLimit(
+            accountId,
+            options.model,
+            quota ? nextUtc8DayStartMs() : Date.now() + rateLimitCooldownFromError(error),
+          )
         }
         // A new SSE consumer starts block indices at zero; never replay after output.
+        // 没有备用号时原样抛出 429 的 RATE_LIMIT（status / providerRetryAfterMs 都在），
+        // 由宿主按可重试处理；不能改写成不可重试的 QUOTA_EXCEEDED。
         if (emitted || attempt === 2 || this.options.nextAccount === undefined) throw error
         const next = await this.options.nextAccount(options.model, tried)
         if (next === undefined || tried.has(next.accountId)) throw error

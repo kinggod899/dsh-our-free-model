@@ -1,3 +1,4 @@
+import { recordAccountHealth } from './src/health-stats.js'
 /**
  * Our Free Model — plugin entry (Host half).
  *
@@ -23,46 +24,61 @@
  * @module index.js
  */
 
+import { discardResponseBody } from './src/response-body.js'
 import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs'
-import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { externalUrl, openExternal } from './src/open-external.js'
 import { findBunExecutable } from './src/bun-fetch.js'
-import { ROUTE_LABELS, ROUTE_MAIN, ROUTE_REGION } from './src/adapter.js'
-import { DATA_DIR_NAME, resolveDshHome, publicModelVisibility, validateModelVisibility, isModelHidden } from './src/store.js'
+import { ROUTE_LABELS, ROUTE_MAIN, ROUTE_REGION, createAccountChannelBridge } from './src/adapter.js'
+import {
+  DATA_DIR_NAME, resolveDshHome, publicModelVisibility, validateModelVisibility,
+  visibilityLaneOf, isModelHiddenByGroup, isModelHiddenByLane, isModelHiddenByAllowlist,
+  hiddenIdsFor, visibleIdsFor,
+} from './src/store.js'
 import { isEacEntry, isKiloEntry } from './src/catalog.js'
 import { STATE } from './src/probe.js'
+import { createEmbeddingsForward } from './src/embeddings-forward.js'
+import { pausedProvider, pausedSelection, EAC_PAUSED, eacUnavailable } from './src/eac-compat.js'
+import { createEacMultimodal } from './src/multimodal.js'
+import { createAudioHttp } from './src/audio-http.js'
 import { generateKey, rankLanAddresses, startForwardServer, startLanRelay } from './src/forward.js'
 import { chanGatewayCredential, chanGatewayEnabled, chanGatewayPort, startChanRelay } from './src/chan-relay.js'
 import { CODE, UpstreamError } from './src/http.js'
-import { egressActive, egressFetch, outletLabel, readOutletSelection, startEgressRelay, setFreeLaneProxy, freeLaneProxyActive, laneProxyEcho } from './src/egress.js'
-import { directFetch } from './src/eac.js'
+import { egressActive, egressFetch, outletLabel, readOutletSelection, startEgressRelay, normalizeSubscriptionInterval, setFreeLaneProxies, setFreeLaneMaxTries, freeLaneProxyActive, freeLaneExitSnapshot, clearLaneExits, laneProxyEcho } from './src/egress.js'
+import { directFetch, eacStatusFailure } from './src/eac.js'
 import { clearEacUser, readEacUser, writeEacUser } from './src/eac-user.js'
-import { createEacLoginPoller } from './src/eac-login.js'
+import { createEacLoginLink, createEacLoginPoller, eacGatewayRoot, eacLoginStartUrl } from './src/eac-login.js'
 import { unlockSealedLane } from './src/vault.js'
 import { DEFAULT_LEVEL, budgetLadder, hasDeclaredEffortMenu } from './src/effort.js'
-import { modelAvailability } from './src/model-test.js'
-import { AnnouncementFeed } from './src/feed.js'
+import { readPerf, readSeries, siteRootFor, modelAvailability } from './src/model-test.js'
+import { AnnouncementFeed, createFeedback, releaseAnnouncement } from './src/feed.js'
 import { createPickStats } from './src/picks.js'
 import { PluginUpdater, installationIsManaged } from './src/updater.js'
 import { selfReload, watchPackage, isReloading, canSafelyHotReload } from './src/reload.js'
-import { createPushHub } from './src/push.js'
 import { rejectionFor, isLoopbackHost, connectionAdmissionView } from './src/trust.js'
 import { resolveAttributionUserAgent } from './adapter/kernel.js'
-import { buildAggregateCatalog, fetchProviderModels, isAggregateEntry, testProvider } from './src/aggregate.js'
-import { buildComboCatalog, COMBO_STRATEGIES, isComboEntry, normalizeCombos, pruneRotation } from './src/combos.js'
-import { getProvider, listProviders } from './src/providers/index.js'
+import { buildAggregateCatalog, fetchProviderModels, isAggregateEntry, setEacAccessReader, testProvider, freshEacAuthorization, visibleModelRows } from './src/aggregate.js'
+import { buildComboCatalog, comboSettingsView, COMBO_STRATEGIES, isComboEntry, normalizeCombos } from './src/combos.js'
+import { getProvider, isUserProvider, listProviders, eacModelPreview } from './src/providers/index.js'
 import { addSavings, describeSavingsTotal, emptySavings, saverConfig, savingsPercent } from './src/token-saver.js'
 import { CAVEMAN_LEVELS, PONYTAIL_LEVELS } from './src/token-saver.js'
+import { probeHeadroom } from './src/token-saver/headroom.js'
 import { OPTIMIZATIONS } from './src/local-optimize.js'
-import { createModelRuntime, createRuntimeStores } from './src/core.js'
+import { createModelRuntime, createRuntimeStores, openAiMediaRows } from './src/core.js'
 import { createSubscriptions } from './src/subscriptions.js'
 import { createSubscriptionRuntime } from './src/subscription-completion.js'
 import { isSubscriptionEntry } from './src/subscription-adapter.js'
 import { createMagpieEngine, findAgentCli } from './src/magpie-engine.js'
 import { createExtensionRuntime } from './src/extensions.js'
+import { resolveProductionMode } from './src/plugin-platform/production-config.mjs'
+import { nativeMarketStatus, nativeMarketRow, isNativeMarketInstallation, installNativeMarketRow, uninstallNativeMarketRow, setNativeMarketEnabled } from './src/native-market.js'
+import {
+  CANDIDATE_CAPABILITIES, prepareCandidateDirectory, openCandidateHost, createProductionNativeCandidate,
+  createNativeProductModels, createUsageReadModel, createOptionalWorkbench, workbenchHttpFailure,
+  serveCandidateRpc, isCandidatePageResource,
+} from './src/plugin-platform/dist/host.mjs'
 import { builtinDescriptors } from './src/plugins.js'
 import { createMagpieModels, combineSubscriptionRuntimes } from './src/magpie-models.js'
 import { DISCLAIMER, DISCLAIMER_VERSION, disclaimerAcknowledged } from './src/disclaimer.js'
@@ -90,6 +106,29 @@ function readPackageVersion() {
 // Bind the version to this module generation. Re-registering cached old exports
 // after a failed reload must not pick up the new package.json still on disk.
 export const version = readPackageVersion()
+
+export async function loadChannelPack({
+  importPack = attempt => import(new URL(`./vendor/channel-pack/pack.js${attempt === 1 ? '' : `?ofm-retry=${attempt}`}`, import.meta.url)),
+  isStopped = () => false,
+  wait = delay => new Promise(resolve => setTimeout(resolve, delay)),
+} = {}) {
+  let failure
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    if (isStopped()) return
+    try {
+      return await importPack(attempt)
+    } catch (error) {
+      failure = error
+      if (isStopped()) return
+      if (attempt < 3) await wait(150 * attempt)
+    }
+  }
+  const message = String(failure?.message ?? failure)
+  const missingHost = message.match(/Cannot find (?:package|module) ['"](@deepseek-ai\/[^/'"\s]+)/)?.[1]
+  throw new Error(`Channel pack import failed after 3 attempts${missingHost
+    ? `; missing host package "${missingHost}". Update or repair DeepSeek Harness.`
+    : `: ${message}`}`, { cause: failure })
+}
 
 /**
  * `llm` is what the plugin exists for, so it is the only hard requirement of the
@@ -144,16 +183,46 @@ function distributionOf(config, settings) {
 export function apply(ctx, config) {
   const logger = ctx.logger ?? console
   const home = resolveDshHome()
-  const dataDir = path.resolve(home, DATA_DIR_NAME)
+  const nativeCandidateOptions = config?.nativeCandidate
+  const productionMode = resolveProductionMode({ nativeCandidate: nativeCandidateOptions, env: process.env })
+  // `auto` builds the candidate from the shipped bundle. That build reads and
+  // verifies every built-in artifact: seconds on a warm cache, tens of seconds
+  // cold, and it can fail outright. Returning it made the whole plugin wait for
+  // it — no routes existed during that window, so every settings call read the
+  // host's `not found`, and a failed build took the entire plugin down with it.
+  // The candidate therefore resolves in the background: `deps.nativeCandidate`
+  // is already a promise every caller awaits (`nativeMarketStatus` reports
+  // `starting` until it lands), so only the store's own consumers wait.
+  //
+  // A source build still resolves before mounting: its candidate carries a
+  // snapshot the extension runtime has to restore during construction, so it
+  // cannot be handed over later. Only the shipped-bundle path — the one every
+  // install takes — is deferred.
+  if (productionMode.enabled) {
+    // A source build resolves before mounting: its candidate carries a snapshot
+    // the extension runtime restores during construction, so it cannot be
+    // handed over later. Only the shipped bundle is deferred below.
+    if (productionMode.candidateOptions.extensionsRoot !== undefined) {
+      const productDataDir = path.resolve(home, DATA_DIR_NAME), nativeDirectory = path.join(productDataDir, 'native-product')
+      return createProductionNativeCandidate({ ...productionMode.candidateOptions, dataDir: nativeDirectory, logger }).then(candidate => apply(ctx, { ...config, nativeCandidate: { ...candidate, dataDir: nativeDirectory }, nativeProductDataDir: productDataDir }))
+    }
+  }
+  const explicitCandidate = productionMode.enabled ? undefined : nativeCandidateOptions
+  if (explicitCandidate && (typeof explicitCandidate.dataDir !== 'string' || !path.isAbsolute(explicitCandidate.dataDir))) throw new TypeError('native candidate requires an absolute isolated dataDir')
+  const productDataDir = productionMode.enabled ? path.resolve(home, DATA_DIR_NAME) : undefined
+  const nativeDirectory = productionMode.enabled ? path.join(productDataDir, 'native-product') : explicitCandidate?.dataDir
+  const dataDir = config?.nativeProductDataDir ?? (productionMode.enabled ? productDataDir : (explicitCandidate ? explicitCandidate.dataDir : path.resolve(home, DATA_DIR_NAME)))
+  if (explicitCandidate) prepareCandidateDirectory(explicitCandidate.dataDir, explicitCandidate)
   fs.mkdirSync(dataDir, { recursive: true })
   const packageVersion = version
 
   // Environment readiness: the official free lane's POST inference needs a
   // local Bun, and a user who never learns that reads only a failed turn.
-  // Probe once at boot — the summary's `bun` bit and this log line are the two
-  // surfaces the answer lives on.
-  const bunAvailable = findBunExecutable() !== undefined
-  if (!bunAvailable) {
+  // The boot probe exists for this one log line; the summary re-reads the
+  // machine on every request, because installing Bun while the process stays
+  // up must clear the warning without a restart.
+  const bunAvailable = () => findBunExecutable() !== undefined
+  if (!bunAvailable()) {
     logger.warn?.('our-free-model: 未检测到本机 Bun —— OpenCode 免费车道无法推理。请安装 Bun（https://bun.sh 或 npm i -g bun）后重启，或把可执行文件路径写入 OUR_FREE_MODEL_BUN。(Bun not found: the OpenCode free lane cannot run inference)')
   }
 
@@ -165,7 +234,25 @@ export function apply(ctx, config) {
   globalThis[Symbol.for('our-free-model.generation')] = generation
 
   const stores = createRuntimeStores({ dataDir, logger })
+  // The candidate's own options, resolved off the boot path for `auto`: the
+  // shipped bundle has to be read and every built-in verified before the store
+  // can open, and doing that inline kept the plugin's routes unregistered for
+  // the whole build. An explicit candidate arrives already resolved.
+  const candidateOptions = productionMode.enabled
+    ? createProductionNativeCandidate({ ...productionMode.candidateOptions, dataDir: nativeDirectory, logger })
+      .then(options => { prepareCandidateDirectory(nativeDirectory, options); return { ...options, dataDir: nativeDirectory } })
+    : (explicitCandidate !== undefined ? Promise.resolve(explicitCandidate) : undefined)
   const { settings, stats, availability } = stores
+
+  // Manual and package-manager installs bypass the in-app upgrade callback.
+  // Reconcile with this module's version, including ordinary hot reloads, but
+  // let a pending self-upgrade record success only after its transaction commits.
+  const pendingUpgrade = globalThis[Symbol.for('our-free-model.pending-upgrade')]
+  if (packageVersion !== '' && pendingUpgrade?.version !== packageVersion
+    && settings.get().installedVersion !== packageVersion) {
+    settings.update({ installedVersion: packageVersion })
+    settings.flush()
+  }
 
   if (generation > 1) {
     settings.update({ reloadedAt: Date.now(), reloadCount: generation - 1 })
@@ -240,7 +327,7 @@ export function apply(ctx, config) {
     if (poolCache.data !== null && Date.now() - poolCache.at < 30_000) return poolCache.data
     const credential = sealedCredentialOf()
     if (credential === null || credential.mode !== 'worker') throw poolError('no-lane')
-    const gatewayRoot = credential.base.replace(/\/v1\/?$/, '')
+    const gatewayRoot = eacGatewayRoot(credential)
     const controller = new AbortController()
     // The gateway may be genuinely slow when it is saturated (that is what the
     // verdict is about); twenty seconds is the patience this hop gets.
@@ -248,7 +335,10 @@ export function apply(ctx, config) {
     timer.unref?.()
     try {
       const response = await directFetch(`${gatewayRoot}/pool`, { headers: { accept: 'application/json' }, signal: controller.signal })
-      if (!response.ok) throw poolError('gateway-status')
+      if (!response.ok) {
+        discardResponseBody(response)
+        throw poolError('gateway-status')
+      }
       const data = await response.json()
       // The gateway may answer a degraded snapshot: stars unreachable means
       // pool/poolSource come back null/'unavailable' while the live counters
@@ -272,11 +362,19 @@ export function apply(ctx, config) {
   // sees a login name and a verdict, the file and the signed wire keep the
   // credential. `cached` is the sync bit /summary can carry.
   const eacAuthCache = { at: 0, data: { available: false, authorized: false, login: '' } }
-  const eacAuthRootOf = credential => credential.base.replace(/\/v1\/?$/, '')
+  let statusGeneration = 0
+  const publishAccess = next => {
+    const changed = freshEacAuthorization(eacAuthCache.data) !== freshEacAuthorization(next)
+    eacAuthCache.data = next
+    eacAuthCache.at = Date.now()
+    if (changed && !disposed) emitTopology()
+    return next
+  }
   async function eacAuthStatus() {
+    const generation = ++statusGeneration
     const credential = sealedCredentialOf()
     if (credential === null || credential.mode !== 'worker') {
-      return { available: false, authorized: false, login: '', mode: credential?.mode ?? null }
+      return publishAccess({ available: false, authorized: false, login: '', mode: credential?.mode ?? null })
     }
     const local = readEacUser()
     const base = {
@@ -287,13 +385,17 @@ export function apply(ctx, config) {
       avatar: local?.avatar ?? '',
       savedAt: local?.savedAt ?? 0,
     }
+    const previous = eacAuthCache.data
+    const signal = AbortSignal.timeout(15_000)
+    let receivedResponse = false
     try {
-      const response = await directFetch(`${eacAuthRootOf(credential)}/auth/status`, {
+      const response = await directFetch(`${eacGatewayRoot(credential)}/auth/status`, {
         headers: { accept: 'application/json', ...(local === null ? {} : { 'x-ofm-user': local.token }) },
-        signal: AbortSignal.timeout(15_000),
+        signal,
       })
+      receivedResponse = true
       const data = await response.json().catch(() => null)
-      if (!response.ok || data === null) throw new Error('bad answer')
+      if (!response.ok || typeof data?.authorized !== 'boolean') throw new Error('bad answer')
       const result = {
         ...base,
         configured: data.configured === true,
@@ -301,29 +403,28 @@ export function apply(ctx, config) {
         authorized: data.authorized === true,
         login: typeof data.login === 'string' && data.login !== '' ? data.login : base.login,
         avatar: typeof data.avatar === 'string' && data.avatar !== '' ? data.avatar : base.avatar,
-        starred: data.starred === true,
+        starred: local !== null && data.starred === true,
+        ...(data.unverified || data.lastCheckError ? { unverified: true } : {}),
         lastCheck: Number.isFinite(data.lastCheck) ? data.lastCheck : 0,
         reason: typeof data.reason === 'string' ? data.reason : null,
         repo: typeof data.repo === 'string' ? data.repo : '',
         checkedAt: Date.now(),
       }
-      eacAuthCache.at = Date.now()
-      eacAuthCache.data = result
-      return result
-    } catch {
-      // The gateway did not answer: report what this machine holds, marked
-      // unverified, rather than claiming an authorization nobody confirmed.
-      const fallback = { ...base, authorized: local !== null, unverified: true, checkedAt: Date.now() }
-      eacAuthCache.at = Date.now()
-      eacAuthCache.data = fallback
-      return fallback
+      return generation === statusGeneration ? publishAccess(result) : eacAuthCache.data
+    } catch (error) {
+      const fallback = {
+        ...base, authorized: local !== null, checkedAt: Date.now(),
+        ...eacStatusFailure(error, { receivedResponse, timedOut: signal.aborted, previous }),
+      }
+      return generation === statusGeneration ? publishAccess(fallback) : eacAuthCache.data
     }
   }
   const eacLoginPoller = createEacLoginPoller({
     credentialOf: sealedCredentialOf, fetch: directFetch,
     readUser: readEacUser, writeUser: writeEacUser,
     onSaved: saved => {
-      eacAuthCache.data = { ...eacAuthCache.data, available: true, local: true, authorized: true, login: saved.login, avatar: saved.avatar, savedAt: saved.savedAt }
+      statusGeneration++
+      publishAccess({ available: true, local: true, authorized: true, login: saved.login, avatar: saved.avatar, savedAt: saved.savedAt })
     },
   })
   const eacAuth = {
@@ -335,8 +436,8 @@ export function apply(ctx, config) {
     async start() {
       const credential = sealedCredentialOf()
       if (credential === null || credential.mode !== 'worker') return { error: 'no-lane' }
-      const link = crypto.randomBytes(24).toString('base64url')
-      const url = `${eacAuthRootOf(credential)}/auth/github/start?link=${link}`
+      const link = createEacLoginLink()
+      const url = eacLoginStartUrl(credential, link, { browser: true })
       const prepared = await eacLoginPoller.prepare(link)
       if (prepared.error !== undefined) return prepared
       return { url, link, opened: await openExternal(url) }
@@ -353,18 +454,22 @@ export function apply(ctx, config) {
       const local = readEacUser()
       if (local !== null && credential !== null && credential.mode === 'worker') {
         try {
-          await directFetch(`${eacAuthRootOf(credential)}/auth/logout`, {
+          const response = await directFetch(`${eacGatewayRoot(credential)}/auth/logout`, {
             method: 'POST',
             headers: { accept: 'application/json', 'x-ofm-user': local.token },
             signal: AbortSignal.timeout(8000),
           })
+          discardResponseBody(response)
         } catch { /* local removal below is what the user asked for */ }
       }
       const cleared = clearEacUser()
-      eacAuthCache.data = { available: credential !== null && credential.mode === 'worker', authorized: false, login: '', local: false }
+      statusGeneration++
+      publishAccess({ available: credential !== null && credential.mode === 'worker', authorized: false, login: '', local: false })
       return { ok: cleared }
     },
   }
+  const releaseEacAccess = setEacAccessReader(() => eacAuth.status())
+  ctx.effect(() => () => releaseEacAccess(), 'our-free-model: EAC star gate')
 
   // ── push channel ────────────────────────────────────────────────────────────
   const push = createPushHub({ logger })
@@ -391,6 +496,19 @@ export function apply(ctx, config) {
     log: message => logger.info?.(message),
   })
 
+  // The feedback form's server half: device-flow sign-in against the project's
+  // collector, and submission of one problem report or feature wish. It lives
+  // beside the feed because both are "one remote endpoint, fail-soft, validated
+  // on the way in", and because a shipped module of its own would break the
+  // 80-file release-set ceiling that older upgraders enforce.
+  //
+  // `persist` writes through the settings store, so the token survives a restart
+  // on this machine only — it is never sent back to the page.
+  const feedback = createFeedback({
+    settings: () => settings.get(),
+    persist: patch => { settings.update(patch); settings.flush() },
+  })
+
   /**
    * The announcement view the settings page reads. A managed install polls no
    * feed and caches no copy — the pack speaks for the plugin — so its view is a
@@ -412,6 +530,12 @@ export function apply(ctx, config) {
   let updateNotifiedFor = typeof settings.get().updateNotifiedFor === 'string' ? settings.get().updateNotifiedFor : ''
 
   /** Push an `update` event once per version (manual checks force a re-push). */
+  // Read the cached feed only when signed notes are absent. Never mutate the
+  // signed manifest or replace notes with an unrelated version's announcement.
+  function updateNotes(status) {
+    return status.notes?.trim() || managed || !status.latest
+      ? status.notes : releaseAnnouncement(feedView().items, status.latest)
+  }
   function pushUpdate(force = false) {
     if (disposed || managed) return
     const status = updater.status()
@@ -419,7 +543,7 @@ export function apply(ctx, config) {
     if (!force && status.latest === updateNotifiedFor) return
     updateNotifiedFor = status.latest
     settings.update({ updateNotifiedFor: status.latest })
-    push.emit('update', { current: status.current, latest: status.latest, notes: status.notes })
+    push.emit('update', { current: status.current, latest: status.latest, notes: updateNotes(status) })
   }
   let refreshUpdatePush = undefined
   /** Set when this generation is disposed; late async callbacks must stand down. */
@@ -428,7 +552,6 @@ export function apply(ctx, config) {
   // The successor offers a notification callback, but only the caller that
   // confirmed selfReload() and committed the outcome may invoke it. Booting a
   // replacement is not yet evidence that every fiber started successfully.
-  const pendingUpgrade = globalThis[Symbol.for('our-free-model.pending-upgrade')]
   if (pendingUpgrade?.version === packageVersion) {
     pendingUpgrade.notify = () => {
       if (disposed) return
@@ -439,6 +562,7 @@ export function apply(ctx, config) {
   }
 
   const magpieEngine = createMagpieEngine({ dataDir, logger })
+  const optionalWorkbench = createOptionalWorkbench({ dataDir, logger, managerOptions: { timeoutMs: 600000 } })
   // The extension runtime is created a few lines below; the lazy reference
   // gives the magpie lane the enhancement-hook seam without reordering boot.
   let extensionHookRuntime = null
@@ -457,7 +581,9 @@ export function apply(ctx, config) {
     subscriptions = undefined
     logger.warn?.('our-free-model: private subscription storage is unavailable')
   }
-  subscriptionRuntime = combineSubscriptionRuntimes(magpieModels, subscriptionRuntime)
+  let nativeModels
+  const nativeModelProxy = { catalog: () => nativeModels?.catalog() ?? [], handles: id => nativeModels?.handles(id) === true, complete: (...args) => nativeModels.complete(...args) }
+  subscriptionRuntime = combineSubscriptionRuntimes(nativeModelProxy, magpieModels, subscriptionRuntime)
   // The OFM extension platform: the marketplace's client side. Created before
   // the model runtime so the extension lane exists for the first merge; the
   // async mount (worker starts, registry warm-up) lands through the callback.
@@ -465,6 +591,7 @@ export function apply(ctx, config) {
     dataDir,
     logger,
     hostVersion: packageVersion,
+    ...(candidateOptions !== undefined ? { nativeHost: CANDIDATE_CAPABILITIES, ...(explicitCandidate?.snapshot ? { nativeSnapshot: explicitCandidate.snapshot } : {}) } : {}),
     onCatalogChanged: () => {
       if (disposed) return
       try { modelRuntime.syncExtensionCatalog() } catch { /* the runtime may not exist yet during boot */ }
@@ -474,20 +601,74 @@ export function apply(ctx, config) {
   // client renders channel/enhancement contributions; page contributions are
   // a desktop-console surface.
   for (const descriptor of builtinDescriptors()) extensions.registerBuiltin(descriptor)
+  // One init for both the store and the extension mount: `openCandidateHost`
+  // awaits it before touching the runtime, and the mount loop below starts the
+  // installed plugins from the same promise. Calling `extensions.init()` twice
+  // would remount every worker.
+  const extensionsReady = extensions.init()
+  let candidatePurpose
+  const nativeCandidateReady = candidateOptions === undefined ? undefined : candidateOptions.then(options => {
+    candidatePurpose = options.purpose
+    // Bound before the store opens: its provider surfaces read usage through
+    // this port from their first request.
+    options.bindUsageReadModel?.(createUsageReadModel({ stats: stores.stats, catalog: () => modelRuntime.catalog }))
+    return openCandidateHost({ directory: options.dataDir, options, extensions, ready: extensionsReady, hostVersion: packageVersion })
+  })
+  nativeCandidateReady?.then(async candidate => {
+    if (candidatePurpose !== 'product' || disposed) return
+    // Scopes come from the live runtime, not a boot-time snapshot: installing or
+    // disabling a package through the store changes the provider set while the
+    // process is up, and the catalog has to follow.
+    nativeModels = createNativeProductModels({ candidate, scopesOf: () => candidate.providerScopes(), stats: stores.stats, logger, onChanged: () => { if (!disposed) modelRuntime.syncAggregateCatalog() } })
+    await nativeModels.refresh()
+  }).catch(error => logger.warn?.(`our-free-model: isolated native candidate unavailable (${error.code ?? 'CANDIDATE_FAILED'})`))
   extensionHookRuntime = extensions
+  const accountChannelRuntime = createAccountChannelBridge(ctx.llm, () => {
+    if (!disposed) modelRuntime.syncAggregateCatalog()
+  }, () => {
+    // accountPool belongs to the optional channel-pack fiber. This fiber only
+    // declares `llm`, so Cordis requires an opportunistic service lookup.
+    const pool = typeof ctx.get === 'function' ? ctx.get('accountPool') : undefined
+    return pool?.listAllAccounts?.() ?? []
+  })
   const modelRuntime = createModelRuntime({
     ...stores,
     logger,
     subscriptionRuntime,
+    accountChannelRuntime,
     extensionRuntime: extensions,
+    eacAccess: () => eacAuth.status(),
+    // The composer may be opened without ever mounting our settings page.
+    readCatalogAccess: () => {
+      const cached = eacAuth.cached()
+      if (freshEacAuthorization(cached) || !readEacUser()) return cached
+      return eacAuth.status()
+    },
     attributionUserAgent: 'deepseek-harness',
     resolveImage: imageResolver(ctx, logger),
     sealedCredential: sealedCredentialOf,
     onSealedUnavailable: () => logger.warn?.('our-free-model: the sealed lane is not available in this composition (no recognized host profile); its models stay hidden'),
     onTopology: () => emitTopology(),
   })
-  const { state, adapter, refreshCatalog, refreshAvailability, watchEgress, fetchListing, publicModelRows, syncAggregateCatalog, clearLaneBreaker } = modelRuntime
+  const { state, adapter, refreshCatalog, refreshAvailability, watchEgress, fetchListing, publicModelRows, syncAggregateCatalog, clearLaneBreaker, laneGate } = modelRuntime
   const runForwarded = modelRuntime.complete
+  const eacModels = createEacMultimodal()
+  const media = {
+    combos: () => settings.get().combos,
+    enabled: () => settings.get().enabled !== false,
+    audio: createAudioHttp({ service: eacModels }),
+    embeddings: createEmbeddingsForward({
+      aggregate: () => settings.get().aggregate ?? {},
+      catalog: publicModelRows,
+      access: () => eacAuth.status(),
+    }),
+    listedModelRows: () => visibleModelRows(publicModelRows(), eacAuth.cached(), state().catalog),
+    openAiModelRows: () => visibleModelRows(openAiMediaRows(publicModelRows(), state(), eacModels), eacAuth.cached(), state().catalog),
+  }
+  ctx.effect(() => () => accountChannelRuntime.dispose(), 'our-free-model: account channel bridge')
+  ctx.on?.('llm/adapters-updated', () => {
+    void accountChannelRuntime.refresh().catch(error => logger.warn?.(`our-free-model: account catalog unavailable (${error?.message ?? error})`))
+  })
 
   // ── registration ────────────────────────────────────────────────────────────
   const routes = () => Object.keys(state().membership)
@@ -601,7 +782,7 @@ export function apply(ctx, config) {
           return { host: current.host || '127.0.0.1', port: current.port ?? 0, enabled: current.enabled === true, key: forwardKey() }
         },
         complete: (request, onChunk) => runForwarded(request, onChunk),
-        modelRows: () => publicModelRows(),
+        modelRows: publicModelRows, media,
         // Read per request, not captured: the settings page can flip a switch
         // while the listener is up, and a captured snapshot would keep answering
         // a disabled optimization until the next restart.
@@ -905,29 +1086,35 @@ export function apply(ctx, config) {
     try { await run } finally { if (outletSyncInFlight === run) outletSyncInFlight = null }
   }
   /**
-   * Apply the settings file's lane proxy to the egress layer.
+   * Apply the settings file's lane exit pool to the egress layer.
    *
    * Boot-time sync; the settings route re-applies on every `freeLane` patch
    * through `sanitizeSettings` (which is where a bad address fails the write).
-   * A stored value that no longer parses is dropped with one log line — the
-   * lane falls back to the global outlet rather than failing every turn.
+   * A stored entry that no longer parses is dropped with one log line — the lane
+   * falls back to the global outlet rather than failing every turn.
    */
-  function syncFreeLaneProxy() {
+  function syncFreeLaneProxies() {
+    const lane = settings.get().freeLane ?? {}
+    const proxies = Array.isArray(lane.proxies) ? lane.proxies : []
+    const legacy = String(lane.proxyUrl ?? '').trim()
+    const effective = proxies.length > 0 ? proxies : (legacy === '' ? [] : [legacy])
     try {
-      setFreeLaneProxy(String(settings.get().freeLane?.proxyUrl ?? ''))
+      setFreeLaneProxies(effective)
+      setFreeLaneMaxTries(lane.maxTries)
     } catch (error) {
-      logger.warn?.(`our-free-model: the OpenCode lane proxy address is invalid (${error?.message ?? error}); the lane keeps its current exit`)
-      setFreeLaneProxy('')
+      logger.warn?.(`our-free-model: an OpenCode lane exit address is invalid (${error?.message ?? error}); the lane keeps its current exits`)
+      try { setFreeLaneProxies([]) } catch { /* nothing left to clear */ }
     }
   }
-  syncFreeLaneProxy()
+  syncFreeLaneProxies()
   async function syncEgressOnce() {
     const desired = settings.get().egress ?? {}
     const wanted = desired.enabled === true
     const mode = desired.mode === 'client' ? 'client' : 'subscription'
     const url = String(desired.url ?? '').trim()
     const mihomoPath = String(desired.mihomoPath ?? '').trim()
-    const fingerprint = `${mode}\n${url}\n${mihomoPath}`
+    const subscriptionIntervalSeconds = desired.subscriptionIntervalSeconds ?? 86400
+    const fingerprint = `${mode}\n${url}\n${mihomoPath}\n${mode === 'subscription' ? subscriptionIntervalSeconds : ''}`
     if (outletRelay !== null && wanted && outletFingerprint === fingerprint && !outletRelay.dead) return
     if (outletRelay === null && !wanted) return
     if (outletRelay !== null) {
@@ -956,6 +1143,7 @@ export function apply(ctx, config) {
             mode: current.mode === 'client' ? 'client' : 'subscription',
             url: String(current.url ?? '').trim(),
             mihomoPath: String(current.mihomoPath ?? '').trim(),
+            subscriptionIntervalSeconds: current.subscriptionIntervalSeconds,
           }
         },
         dataDir,
@@ -1023,16 +1211,20 @@ export function apply(ctx, config) {
     if (updater.status().restartRequired) throw new Error('the installed version is ready; restart the host before applying another update')
     const pendingKey = Symbol.for('our-free-model.pending-upgrade')
     let pending
+    let resumeEngine
     try {
       const result = await updater.apply({
         version,
-        activate: async installed => {
+        // The optional workbench has its own data-directory executable and can
+        // keep using the proxy while the owned legacy process releases its image.
+        beforeInstall: async () => { resumeEngine = await magpieEngine.pauseForUpgrade() },
+        activate: async (installed, candidateUrl) => {
           if (!canSafelyHotReload(ctx.loader, PKG_URL.href)) {
             return { ok: false, error: 'safe hot reload is unavailable in this host; restart the host to load installed files', restored: true, restartRequired: true }
           }
           pending = { version: installed.version }
           globalThis[pendingKey] = pending
-          return selfReload(ctx, { logger, packageUrl: PKG_URL.href, entryUrl: ENTRY_URL, expectedVersion: installed.version })
+          return selfReload(ctx, { logger, packageUrl: PKG_URL.href, entryUrl: candidateUrl, expectedVersion: installed.version })
         },
       })
       // Notification uses the successor's stores and hub. The predecessor's
@@ -1046,6 +1238,11 @@ export function apply(ctx, config) {
       return { ...result, reloaded: result.restartRequired !== true }
     } finally {
       if (globalThis[pendingKey] === pending) globalThis[pendingKey] = undefined
+      if (resumeEngine && !disposed) {
+        void resumeEngine({ restart: !updater.status().recoveryRequired })
+          .then(status => status?.state === 'ready' ? magpieModels.refresh() : undefined)
+          .catch(error => logger.warn?.(`our-free-model: workbench restart after upgrade failed (${error?.message ?? error})`))
+      }
     }
   }
 
@@ -1100,7 +1297,14 @@ export function apply(ctx, config) {
    * — while the service is missing, which is what makes the fence fall through to
    * its own structural check instead of reading as "admitted".
    */
-  const fenceConnection = connectionAdmissionView(() => optional('connection'))
+  let admittedConnection
+  ctx.inject(['connection', 'connection.authentication'], scoped => {
+    scoped.effect(() => {
+      admittedConnection = typeof scoped.get === 'function' ? scoped.get('connection') : undefined
+      return () => { admittedConnection = undefined }
+    }, 'our-free-model: connection trust')
+  })
+  const fenceConnection = connectionAdmissionView(() => admittedConnection ?? optional('connection'))
   // ── the absorbed free-channel pack ──────────────────────────────────────────
   /**
    * The 白嫖 channels — LobsterAI
@@ -1128,18 +1332,20 @@ export function apply(ctx, config) {
     // load this plugin's free lane. `pack.js` is the bundled form of the
     // vendored tree (see scripts/build-channel-pack.mjs) — one file, so the
     // release manifest stays inside its file cap.
-    void import('./vendor/channel-pack/pack.js').then(pack => {
+    void loadChannelPack({ isStopped: () => stopped }).then(pack => {
       if (stopped) return
       pack.apply(scoped, {
         disableOpencode: true,
+        onHealth: sample => { if (!stopped) recordAccountHealth(stats, sample) },
         outlet: { active: egressActive, fetch: egressFetch },
       })
       channelPack = { state: 'ready', error: '' }
+      void accountChannelRuntime.refresh().catch(error => logger.warn?.(`our-free-model: account catalog unavailable (${error?.message ?? error})`))
       logger.info?.('our-free-model: free-channel pack mounted (13 account providers)')
     }).catch(error => {
       if (stopped) return
       channelPack = { state: 'failed', error: String(error?.message ?? error).slice(0, 300) }
-      logger.warn?.(`our-free-model: free-channel pack unavailable (${channelPack.error})`)
+      logger.error?.(`our-free-model: free-channel pack unavailable (${channelPack.error})`)
     })
   })
 
@@ -1150,14 +1356,15 @@ export function apply(ctx, config) {
   }
   const api = createApiRoutes({
     settings, stats, availability, catalog: () => modelRuntime.catalog, state,
-    refreshCatalog, refreshAvailability, syncForward, syncRelay, syncEgress, clearLaneBreaker,
-    extensions,
+    refreshCatalog, refreshAvailability, syncForward, syncRelay, syncEgress, clearLaneBreaker, laneGate,
+    extensions, nativeCandidate: nativeCandidateReady,
     bunAvailable,
     onVisibilityChanged: emitTopology,
     pool: fetchPoolSnapshot,
     eacAuth,
     picks,
-    magpieEngine,
+    feedback,
+    magpieEngine, optionalWorkbench,
     magpieModels,
     onEngineStarted: () => {
       settings.update({ magpieEnabled: true })
@@ -1165,6 +1372,10 @@ export function apply(ctx, config) {
     },
     subscriptions,
     onSubscriptionsChanged: syncAggregateCatalog,
+    // The sealed credential names the lane's base (`…/eac/v1`); the perf route
+    // derives the site root from it so the metrics endpoint is found without a
+    // second hard-coded address.
+    sealedCredential: sealedCredentialOf,
     // ── the aggregate lane's settings surface ────────────────────────────────
     // The registry is static data; the configured half is the settings file with
     // every key masked. Writing one provider rebuilds the catalog and re-emits
@@ -1177,7 +1388,7 @@ export function apply(ctx, config) {
         if (patch === null || typeof patch !== 'object') throw httpError(400, 'the request body must be a JSON object')
         const id = String(patch.providerId ?? '').trim()
         const provider = getProvider(id)
-        if (provider === null) throw httpError(400, `unknown provider "${id}"`)
+        if (!isUserProvider(provider)) throw httpError(400, `unknown provider "${id}"`)
         const section = settings.get().aggregate ?? {}
         const providers = { ...(section.providers ?? {}) }
         const previous = providers[id] ?? {}
@@ -1201,6 +1412,7 @@ export function apply(ctx, config) {
         return publicAggregate(settings.get().aggregate)
       },
       remove: async id => {
+        if (!isUserProvider({ id: String(id ?? '').trim() })) throw httpError(400, 'unknown provider')
         const section = settings.get().aggregate ?? {}
         const providers = { ...(section.providers ?? {}) }
         delete providers[String(id ?? '').trim()]
@@ -1211,7 +1423,7 @@ export function apply(ctx, config) {
       },
       test: async id => {
         const providerId = String(id ?? '').trim()
-        if (getProvider(providerId) === null) throw httpError(400, `unknown provider "${providerId}"`)
+        if (!isUserProvider(getProvider(providerId))) throw httpError(400, `unknown provider "${providerId}"`)
         const result = await testProvider(settings.get().aggregate ?? {}, providerId)
         // The verdict is persisted so the page can show "verified 3 minutes ago"
         // without spending a probe on every mount. It is a reading, not a
@@ -1227,7 +1439,7 @@ export function apply(ctx, config) {
       },
       discover: async id => {
         const providerId = String(id ?? '').trim()
-        if (getProvider(providerId) === null) throw httpError(400, `unknown provider "${providerId}"`)
+        if (!isUserProvider(getProvider(providerId))) throw httpError(400, `unknown provider "${providerId}"`)
         const ids = await fetchProviderModels(settings.get().aggregate ?? {}, providerId)
         if (ids === null) return { models: null, note: 'this provider declares no model listing' }
         const section = settings.get().aggregate ?? {}
@@ -1243,24 +1455,30 @@ export function apply(ctx, config) {
     },
     // ── fallback chains ─────────────────────────────────────────────────────
     combos: {
-      list: () => ({
-        combos: normalizeCombos(settings.get().combos),
-        // Every id a chain may reference, with the display name the picker uses —
-        // the editor offers a searchable list instead of a free-text field, so a
-        // typo cannot become a chain link that silently never resolves.
-        models: state().catalog.map(entry => ({
-          id: entry.id, name: entry.name, channel: entry.channel ?? 'free', vision: entry.vision === true,
-          contextWindow: entry.contextWindow, maxOutput: entry.maxOutput,
-        })),
-        usable: state().catalog.filter(isComboEntry).map(publicCombo),
-        strategies: [...COMBO_STRATEGIES],
-      }),
+      list: () => {
+        const current = state()
+        return {
+          ...comboSettingsView(settings.get().combos, current.routing.paused),
+          suggestion: modelRuntime.suggestCombo(),
+          // Every id a chain may reference, with the display name the picker uses —
+          // the editor offers a searchable list instead of a free-text field, so a
+          // typo cannot become a chain link that silently never resolves.
+          models: visibleModelRows(current.catalog, eacAuth.cached()).map(entry => ({
+            id: entry.id, name: entry.name, channel: entry.channel ?? 'free', vision: entry.vision === true,
+            contextWindow: entry.contextWindow, maxOutput: entry.maxOutput,
+          })),
+          usable: current.catalog.filter(isComboEntry).map(publicCombo),
+          strategies: [...COMBO_STRATEGIES],
+        }
+      },
       preview: patch => {
         if (patch === null || typeof patch !== 'object' || !Array.isArray(patch.models)
           || patch.models.length > 1000 || patch.models.some(id => typeof id !== 'string' || id.length > 300)) {
           throw httpError(400, 'models must be an array of model ids')
         }
-        const entries = buildComboCatalog(normalizeCombos([{ name: 'preview', models: patch.models }]), state().catalog)
+        const current = state()
+        if (patch.models.some(id => current.routing.paused.has(id.trim()))) return { capacity: null }
+        const entries = buildComboCatalog(normalizeCombos([{ name: 'preview', models: patch.models }]), current.catalog)
         return { capacity: entries.length ? publicCombo(entries[0]) : null }
       },
       save: async patch => {
@@ -1272,7 +1490,7 @@ export function apply(ctx, config) {
         settings.update({ combos: rows })
         settings.flush()
         const catalog = syncAggregateCatalog()
-        return { combos: rows, usable: catalog.filter(isComboEntry).map(publicCombo) }
+        return { ...comboSettingsView(rows, state().routing.paused), usable: catalog.filter(isComboEntry).map(publicCombo) }
       },
     },
     // ── token savers ────────────────────────────────────────────────────────
@@ -1294,9 +1512,29 @@ export function apply(ctx, config) {
             prompts.ponytail = level
           }
         }
+        let headroom
+        if (patch.headroom !== null && typeof patch.headroom === 'object') {
+          const previous = saverConfig({ tokenSaver: current }).headroom
+          headroom = { ...previous }
+          if (patch.headroom.enabled !== undefined) headroom.enabled = patch.headroom.enabled === true
+          if (patch.headroom.compressUserMessages !== undefined) headroom.compressUserMessages = patch.headroom.compressUserMessages === true
+          if (patch.headroom.url !== undefined) {
+            const url = String(patch.headroom.url ?? '').trim()
+            // An empty URL is legal — it is how the section is switched off —
+            // but anything set must be a URL this module would actually dial.
+            if (url !== '' && !/^https?:\/\//i.test(url)) throw httpError(400, 'the Headroom URL must be an http(s) address')
+            headroom.url = url.slice(0, 512)
+          }
+          if (patch.headroom.timeoutMs !== undefined) {
+            const timeout = Number(patch.headroom.timeoutMs)
+            if (!Number.isFinite(timeout) || timeout <= 0 || timeout > 60000) throw httpError(400, 'the Headroom timeout must be between 1 and 60000 ms')
+            headroom.timeoutMs = Math.trunc(timeout)
+          }
+        }
         settings.update({ tokenSaver: {
           ...current,
           prompts,
+          ...headroom === undefined ? {} : { headroom },
           ...patch.enabled === undefined ? {} : { enabled: patch.enabled === true },
           ...patch.rtk === undefined ? {} : { rtk: patch.rtk === true },
         } })
@@ -1324,11 +1562,11 @@ export function apply(ctx, config) {
       forward: { running: forward !== null, port: forward?.port ?? 0, lan: { running: relay !== null, port: relay?.port ?? 0, addresses: lanAddresses() } },
       key: settings.get().forwardKey ?? '',
       lanKey: settings.get().forwardLanKey ?? '',
-      models: publicModelRows().map(row => row.id),
+      models: visibleModelRows(publicModelRows(), eacAuth.cached(), state().catalog).map(row => row.id),
     }),
     // The absorbed channel pack's liveness, for the 白嫖接入 page: the page
     // renders its channel grid from this bit plus the pack's own RPC.
-    channels: () => channelPack,
+    channels: () => ({ ...channelPack, ...accountChannelRuntime.state() }),
     chanRelay: {
       status: chanRelayStatus,
       apply: async patch => {
@@ -1439,6 +1677,7 @@ export function apply(ctx, config) {
         const hotReloadAvailable = canSafelyHotReload(ctx.loader, PKG_URL.href)
         const status = { ...updater.status(), hotReloadAvailable,
           autoReloadWatch: !managed && hotReloadAvailable && settings.get().autoReloadWatch === true }
+        status.notes = updateNotes(status)
         return managed ? { ...status, managed: true, available: false, latest: '' }
           : { ...status, notifiedFor: updateNotifiedFor }
       },
@@ -1448,6 +1687,7 @@ export function apply(ctx, config) {
         pushUpdate(true)
         return result
       },
+      reschedule: syncAutomaticUpdateCheck,
       apply: applyUpgrade,
     },
     hotReload: () => {
@@ -1477,23 +1717,23 @@ export function apply(ctx, config) {
   // server was busy serving it.
   ctx.inject(['webServer'], scoped => {
     const server = scoped.webServer
-    scoped.effect(() => server.register({ kind: 'prefix', path: '/api/our-free-model', handler: api }), 'our-free-model: api routes')
+    scoped.effect(() => server.register({ kind: 'prefix', path: '/api/our-free-model', auth: 'required', handler: api }), 'our-free-model: api routes')
     // The events stream is an exact route: exact dispatch outranks the prefix, so
     // the hub's handler owns the socket while every other path still lands on the
     // JSON API.
-    scoped.effect(() => server.register({ kind: 'exact', path: '/api/our-free-model/events', handler: eventsRoute }), 'our-free-model: events stream')
+    scoped.effect(() => server.register({ kind: 'exact', path: '/api/our-free-model/events', auth: 'required', handler: eventsRoute }), 'our-free-model: events stream')
     logger.info?.('our-free-model: settings API mounted at /api/our-free-model')
   })
 
   /** Adopt one request as a live push stream, after the trust fence. */
-  function eventsRoute(req, res) {
-    const rejection = rejectionFor(req, fenceConnection, logAdmissionRejection('events'))
+  function eventsRoute(req, res, peer) {
+    const rejection = rejectionFor(req, fenceConnection, logAdmissionRejection('events'), peer)
     if (rejection !== undefined) {
       res.writeHead(rejection, { 'content-type': 'text/plain; charset=utf-8' })
       res.end(rejection === 401 ? 'unauthorized' : rejection === 503 ? 'admission unavailable' : 'forbidden')
       return
     }
-    push.attach(req, res, helloPayload())
+    push.attach(req, res, helloPayload(), peer?.signal)
   }
 
   function helloPayload() {
@@ -1507,16 +1747,18 @@ export function apply(ctx, config) {
 
   // ── boot + background loop ──────────────────────────────────────────────────
   ctx.effect(() => () => {
-    extensions.dispose()
+    nativeModels?.close()
+    const nativeClosing = nativeCandidateReady?.then(candidate => candidate.close()).catch(() => {}).finally(() => candidateOptions?.then(options => options.close?.()).catch(() => {}))
+    const extensionsClosing = Promise.resolve(nativeClosing).then(() => extensions.dispose())
     magpieModels.close()
     const closing = magpieEngine.close()
     modelRuntime.dispose()
     stores.dispose()
-    return closing
+    return Promise.all([closing, optionalWorkbench.close(), extensionsClosing, nativeClosing])
   }, 'our-free-model: stores')
 
   ctx.effect(() => {
-    if (settings.get().magpieEnabled === true) {
+    if (!optionalWorkbench && settings.get().magpieEnabled === true) {
       void magpieEngine.start().then(() => magpieModels.refresh()).catch(() => {
         logger.warn?.('our-free-model: model workspace could not resume')
       })
@@ -1535,7 +1777,7 @@ export function apply(ctx, config) {
     // catalog lands through onCatalogChanged → syncExtensionCatalog), then
     // warm the marketplace cache in the background — a cold registry only
     // means an empty Discover tab, never a blocked lane.
-    void extensions.init().catch(error => {
+    void (nativeCandidateReady ?? extensionsReady).catch(error => {
       logger.warn?.(`our-free-model: extension mount failed (${error?.message ?? error})`)
     })
     void extensions.refreshRegistry().catch(() => {})
@@ -1652,11 +1894,7 @@ export function apply(ctx, config) {
   }
 
   if (!managed) {
-    every(() => {
-      void feed.poll()
-      const hours = settings.get().updateCheckHours ?? 6
-      if (hours > 0) void updater.check().then(() => pushUpdate(false)).catch(() => {})
-    }, () => positiveOr(settings.get().feedPollMinutes, 30, 5) * 60_000)
+    every(() => { void feed.poll() }, () => positiveOr(settings.get().feedPollMinutes, 30, 5) * 60_000)
   }
   // Automatic availability probing is disabled by owner policy. This loop only
   // refreshes the listing and reads the egress; the interval keeps its setting
@@ -1687,19 +1925,34 @@ export function apply(ctx, config) {
         egressWarned = true
       })
   }, 120_000)
-  // The first update check waits for the boot refresh to settle, then runs once
-  // even when the periodic poll is disabled (hours === 0 means opt out fully).
-  // Managed installs check nothing — the pack that installed them decides.
+  // The first update check waits for boot. Later checks follow their own
+  // interval, measured from the last automatic attempt.
+  const firstUpdateCheckAt = performance.now() + 40_000
+  let lastAutomaticUpdateCheckAt
+  let automaticUpdateTimer
+  function syncAutomaticUpdateCheck() {
+    clearTimeout(automaticUpdateTimer)
+    const hours = settings.get().updateCheckHours ?? 6
+    if (managed || disposed || Number(hours) <= 0) return
+    const dueAt = lastAutomaticUpdateCheckAt === undefined ? firstUpdateCheckAt
+      : lastAutomaticUpdateCheckAt + positiveOr(hours, 6) * 3_600_000
+    // Node turns delays above its limit into a one-millisecond timer.
+    const delay = Math.min(0x7fffffff, Math.max(1, dueAt - performance.now()))
+    automaticUpdateTimer = setTimeout(() => {
+      if (disposed) return
+      const now = performance.now()
+      if (now >= dueAt) {
+        lastAutomaticUpdateCheckAt = now
+        void updater.check().then(() => pushUpdate(false)).catch(() => {})
+      }
+      syncAutomaticUpdateCheck()
+    }, delay)
+    automaticUpdateTimer.unref?.()
+  }
   ctx.effect(() => {
-    if (managed) return
-    const first = setTimeout(() => {
-      const hours = settings.get().updateCheckHours ?? 6
-      if (hours <= 0) return
-      void updater.check().then(() => pushUpdate(false)).catch(() => {})
-    }, 40_000)
-    first.unref?.()
-    return () => clearTimeout(first)
-  }, 'our-free-model: first update check')
+    syncAutomaticUpdateCheck()
+    return () => clearTimeout(automaticUpdateTimer)
+  }, 'our-free-model: automatic update check')
 
   // Keep the module-level "notified" marker in sync with the stored one so a
   // reload does not re-toast the same version.
@@ -1765,14 +2018,29 @@ function sanitizeSettings(patch, current) {
     next.updateCheckHours = Number.isFinite(hours) && hours >= 0 ? Math.trunc(hours) : (Number(current.updateCheckHours) || 6)
   }
   if (next.freeLane !== undefined) {
-    // The lane proxy is a URL the egress layer validates on save: a typo must
-    // fail the write, not the first turn. Everything else about the object is
-    // carried verbatim.
+    // The lane's exits are addresses the egress layer validates on save: a typo
+    // must fail the write, not the first turn. `proxies` is the pool; `proxyUrl`
+    // is the pre-pool single-address field and is folded in when the list is
+    // empty, so an older settings file keeps working.
     const incoming = next.freeLane
     const merged = { ...(current.freeLane ?? {}), ...(incoming && typeof incoming === 'object' ? incoming : {}) }
     const proxyUrl = String(merged.proxyUrl ?? '').trim()
-    setFreeLaneProxy(proxyUrl)
-    next.freeLane = { ...merged, proxyUrl }
+    const rawProxies = Array.isArray(merged.proxies) ? merged.proxies : []
+    const proxies = rawProxies.map(entry => String(entry ?? '').trim()).filter(entry => entry !== '')
+    const effective = proxies.length > 0 ? proxies : (proxyUrl === '' ? [] : [proxyUrl])
+    // `setFreeLaneProxies` throws on an address it cannot parse, which is the
+    // intended contract: a typo must fail the write. It has to fail as a 400,
+    // though — the generic handler maps a bare throw to 500, and "500" tells the
+    // user the plugin broke rather than that their address is wrong.
+    try {
+      setFreeLaneProxies(effective)
+    } catch (error) {
+      throw httpError(400, String(error?.message ?? error))
+    }
+    const maxTries = Number(merged.maxTries)
+    const tries = Number.isFinite(maxTries) ? Math.min(8, Math.max(1, Math.trunc(maxTries))) : 3
+    setFreeLaneMaxTries(tries)
+    next.freeLane = { ...merged, proxies, proxyUrl, maxTries: tries }
   }
   return next
 }
@@ -1799,17 +2067,18 @@ function imageResolver(ctx, logger) {
     if (attachments === undefined || typeof attachments.imageHostPath !== 'function') return undefined
     const id = String(ref?.attachmentId ?? '')
     if (id === '') return undefined
-    const cached = cache.get(id)
+    const media = typeof ref.mediaType === 'string' ? ref.mediaType : 'image/png'
+    const cacheKey = JSON.stringify([id, media])
+    const cached = cache.get(cacheKey)
     if (cached !== undefined) return cached
     try {
       const hostPath = attachments.imageHostPath(ref)
       if (typeof hostPath !== 'string' || hostPath === '') return undefined
       const size = fs.statSync(hostPath).size
       if (size > MAX_IMAGE_BYTES) { logger.warn?.(`our-free-model: image ${id} is ${size} bytes, above the ${MAX_IMAGE_BYTES} send limit`); return undefined }
-      const media = typeof ref.mediaType === 'string' ? ref.mediaType : 'image/png'
       const url = `data:${media};base64,${fs.readFileSync(hostPath).toString('base64')}`
       if (cache.size > 48) cache.clear()
-      cache.set(id, url)
+      cache.set(cacheKey, url)
       return url
     } catch (error) {
       logger.warn?.(`our-free-model: could not read image ${id} (${error?.message ?? error})`)
@@ -1830,15 +2099,38 @@ function imageResolver(ctx, logger) {
 /** The fixed failure classes the pool proxy may surface to the client. */
 const POOL_REASONS = new Set(['no-lane', 'gateway-status', 'malformed', 'unreachable'])
 
+// ── per-model performance figures ─────────────────────────────────────────────
+// The roster asks for these on every mount, and they are hourly samples: a
+// minute of staleness costs nothing, while an outbound hop per page load is
+// pure load on the site. The in-flight promise is shared as well, so a burst of
+// mounts costs one request rather than one each.
+const PERF_FRESH_MS = 60_000
+let perfCache = { at: 0, data: null }
+let perfPending = null
+function perfSnapshot(root, fetchImpl) {
+  if (root === null || root === undefined) return Promise.resolve({ models: {} })
+  if (perfCache.data !== null && Date.now() - perfCache.at < PERF_FRESH_MS) return Promise.resolve(perfCache.data)
+  if (perfPending !== null) return perfPending
+  perfPending = readPerf({ root, fetch: fetchImpl })
+    .then(data => {
+      // Only a non-empty answer is worth keeping: caching "the site did not
+      // answer" would hide a recovery for a full minute.
+      if (Object.keys(data.models).length > 0) perfCache = { at: Date.now(), data }
+      return data
+    })
+    .finally(() => { perfPending = null })
+  return perfPending
+}
+
 export function createApiRoutes(deps) {
-  return async function handler(req, res) {
+  return async function handler(req, res, peer) {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const marker = '/api/our-free-model'
     const markerAt = url.pathname.indexOf(marker)
     const apiPrefix = markerAt >= 0 ? url.pathname.slice(0, markerAt + marker.length) : marker
     const routePath = url.pathname.slice(markerAt >= 0 ? apiPrefix.length : 0).replace(/\/+$/, '') || '/'
     const method = String(req.method ?? 'GET').toUpperCase()
-    const rejection = rejectionFor(req, deps.connection, deps.onAdmissionRejection)
+    const rejection = rejectionFor(req, deps.connection, deps.onAdmissionRejection, peer)
     const send = (status, payload) => {
       const body = JSON.stringify(payload)
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -1849,17 +2141,31 @@ export function createApiRoutes(deps) {
     // The engine validates the capability and serves only that plugin's files.
     const pluginAsset = ['GET', 'HEAD'].includes(method)
       && /^\/engine\/ui\/_magpie\/plugin\/[a-f0-9]{32}\/[^?]+$/.test(routePath)
-    if (pluginAsset && deps.magpieEngine?.status().state !== 'ready') {
+    const nativePageAsset = ['GET', 'HEAD'].includes(method) && routePath.startsWith('/native/') && isCandidatePageResource(routePath.slice('/native/'.length))
+    if (pluginAsset && !deps.optionalWorkbench && deps.magpieEngine?.status().state !== 'ready') {
       return send(503, { error: 'Model workspace is unavailable' })
     }
-    if (rejection !== undefined && !pluginAsset) return send(rejection, {
+    if (rejection !== undefined && !pluginAsset && !nativePageAsset) return send(rejection, {
       error: rejection === 401 ? 'unauthorized' : rejection === 503 ? 'admission unavailable' : 'forbidden',
     })
     try {
+      if (routePath.startsWith('/native/')) return await serveCandidateRpc(deps.nativeCandidate, req, res, routePath.slice('/native/'.length))
+      if (routePath === '/engine/optional' && method === 'GET') {
+        if (!deps.optionalWorkbench) return send(503, { error: 'MAGPIE_OPTIONAL_NOT_AVAILABLE' })
+        return send(200, await deps.optionalWorkbench.snapshot())
+      }
+      if (routePath.startsWith('/engine/optional/') && method === 'POST') {
+        if (!deps.optionalWorkbench) return send(503, { error: 'MAGPIE_OPTIONAL_NOT_AVAILABLE' })
+        const input = await readJson(req), controller = new AbortController(), abort = () => controller.abort()
+        req.once('aborted', abort); res.once('close', abort)
+        try { return send(200, await deps.optionalWorkbench.dispatch(routePath.slice('/engine/optional/'.length), input, { signal: controller.signal })) }
+        finally { req.removeListener('aborted', abort); res.removeListener('close', abort) }
+      }
       if (routePath === '/engine/status' && method === 'GET') {
         return send(200, deps.magpieEngine?.status() ?? { state: 'unavailable', available: false })
       }
       if (routePath === '/engine/start' && method === 'POST') {
+        if (deps.optionalWorkbench) return send(200, (await deps.optionalWorkbench.dispatch('enable')).status)
         if (!deps.magpieEngine) return send(503, { error: 'Model workspace is unavailable' })
         await deps.magpieEngine.start()
         await deps.magpieModels?.refresh()
@@ -1867,6 +2173,7 @@ export function createApiRoutes(deps) {
         return send(200, deps.magpieEngine.status())
       }
       if (routePath === '/engine/refresh' && method === 'POST') {
+        if (deps.optionalWorkbench) return send(200, await deps.optionalWorkbench.snapshot())
         if (!deps.magpieEngine) return send(503, { error: 'Model workspace is unavailable' })
         await deps.magpieModels?.refresh()
         return send(200, { ok: true })
@@ -1879,9 +2186,10 @@ export function createApiRoutes(deps) {
           return res.end()
         }
         res.once?.('finish', () => {
-          if (method === 'POST') void deps.magpieModels?.refresh().catch(() => {})
+          if (!deps.optionalWorkbench && method === 'POST') void deps.magpieModels?.refresh().catch(() => {})
         })
         const upstreamPath = url.pathname.slice(`${apiPrefix}/engine/ui`.length) || '/'
+        if (deps.optionalWorkbench) return await deps.optionalWorkbench.withConnection(connection => deps.magpieEngine.proxy(req, res, upstreamPath + url.search, { connection }))
         return await deps.magpieEngine.proxy(req, res, upstreamPath + url.search)
       }
       if (method === 'GET' && routePath === '/summary') {
@@ -1889,6 +2197,30 @@ export function createApiRoutes(deps) {
       }
       if (method === 'GET' && routePath === '/stats') {
         return send(200, buildStats(deps.stats.get(), deps.catalog()))
+      }
+      // Per-model performance figures for the roster's cards. The site's own
+      // metrics endpoint is public but sends no CORS headers, so the page
+      // cannot call it directly — this is the server-side hop. One request
+      // answers every model, and the map holds only models whose figure is
+      // trustworthy (see src/model-test.js); an absent model draws no strip.
+      //
+      // Cached for a minute and de-duplicated while in flight: the roster asks
+      // on every mount, and the figures are hourly samples — a fresh outbound
+      // request per page load buys nothing but load on the site.
+      if (method === 'GET' && routePath === '/perf') {
+        const credential = deps.sealedCredential?.() ?? null
+        const root = siteRootFor(credential?.base)
+        return send(200, await perfSnapshot(root, deps.perfFetch ?? directFetch))
+      }
+      // One model's hourly trend series, for the charts behind 详情. Separate
+      // from `/perf` because it is per model: the roster would otherwise pay
+      // twelve requests to draw twelve strips nobody has expanded yet.
+      if (method === 'GET' && routePath === '/perf/series') {
+        const modelId = url.searchParams.get('model') ?? ''
+        const credential = deps.sealedCredential?.() ?? null
+        const root = siteRootFor(credential?.base)
+        const series = await readSeries({ root, modelId, fetch: deps.perfFetch ?? directFetch })
+        return send(200, series === null ? { series: null } : series)
       }
       if (method === 'GET' && routePath === '/outlet') {
         return send(200, await deps.outletStatus())
@@ -1925,27 +2257,21 @@ export function createApiRoutes(deps) {
       if (method === 'GET' && routePath === '/providers') {
         const id = url.searchParams.get('id')
         if (id !== null && id !== '') {
+          if (pausedProvider(id.trim())) throw eacUnavailable()
           const provider = getProvider(id)
-          if (provider === null) return send(404, { error: `unknown provider "${id}"` })
-          return send(200, { provider, configured: publicAggregate(deps.settings.get().aggregate).providers[id] ?? null })
+          if (!isUserProvider(provider)) return send(404, { error: `unknown provider "${id}"` })
+          return send(200, { provider, configured: deps.providers.configured().providers[id] ?? null })
         }
         return send(200, { registry: deps.providers.registry(), configured: deps.providers.configured() })
       }
-      if (method === 'POST' && routePath === '/providers') {
+      if (method === 'POST' && ['/providers', '/providers/remove', '/providers/test', '/providers/discover'].includes(routePath)) {
         const body = await readJson(req)
-        return send(200, { ok: true, aggregate: await deps.providers.save(body) })
-      }
-      if (method === 'POST' && routePath === '/providers/remove') {
-        const body = await readJson(req)
-        return send(200, { ok: true, aggregate: await deps.providers.remove(body?.providerId) })
-      }
-      if (method === 'POST' && routePath === '/providers/test') {
-        const body = await readJson(req)
-        return send(200, await deps.providers.test(body?.providerId))
-      }
-      if (method === 'POST' && routePath === '/providers/discover') {
-        const body = await readJson(req)
-        return send(200, await deps.providers.discover(body?.providerId))
+        const id = body?.providerId
+        if (pausedProvider(String(id ?? '').trim())) throw eacUnavailable()
+        if (routePath === '/providers') return send(200, { ok: true, aggregate: await deps.providers.save(body) })
+        if (routePath === '/providers/remove') return send(200, { ok: true, aggregate: await deps.providers.remove(id) })
+        if (routePath === '/providers/test') return send(200, await deps.providers.test(id))
+        return send(200, await deps.providers.discover(id))
       }
       // ── fallback chains ────────────────────────────────────────────────────
       if (method === 'GET' && routePath === '/combos') {
@@ -1965,6 +2291,17 @@ export function createApiRoutes(deps) {
       if (method === 'POST' && routePath === '/token-saver') {
         const body = await readJson(req)
         return send(200, { ok: true, tokenSaver: await deps.tokenSaver.set(body) })
+      }
+      if (method === 'POST' && routePath === '/token-saver/headroom-test') {
+        const body = await readJson(req).catch(() => ({}))
+        // The URL to test is the one on the form, which may not be saved yet —
+        // testing the stored value here would answer a question the page is not
+        // asking. Fall back to the stored one when the body carries nothing.
+        const url = typeof body?.url === 'string' && body.url.trim() !== ''
+          ? body.url.trim()
+          : deps.settings.get().tokenSaver?.headroom?.url ?? ''
+        const result = await probeHeadroom(url, { timeoutMs: 5000 })
+        return send(200, result)
       }
       // ── the five local answers ─────────────────────────────────────────────
       if (method === 'GET' && routePath === '/local-optimize') {
@@ -1998,10 +2335,12 @@ export function createApiRoutes(deps) {
       }
       if (method === 'POST' && routePath === '/eac/login/start') {
         const started = await deps.eacAuth.start()
+        if (started.error !== undefined) deps.logger?.warn?.(`our-free-model: eac login start failed (${started.error}${started.detail ? `: ${started.detail}` : ''})`)
         return send(started.error === undefined ? 200 : 404, started.error === undefined ? started : { error: started.error })
       }
       if (method === 'GET' && routePath === '/eac/login/poll') {
         const polled = await deps.eacAuth.poll(url.searchParams.get('link') ?? '')
+        if (polled.error !== undefined) deps.logger?.warn?.(`our-free-model: eac login poll failed (${polled.error}${polled.detail ? `: ${polled.detail}` : ''})`)
         const status = polled.error === undefined ? 200 : polled.error === 'bad-link' ? 400 : polled.error === 'no-lane' ? 404 : 502
         return send(status, polled)
       }
@@ -2057,6 +2396,41 @@ export function createApiRoutes(deps) {
       }
       if (method === 'GET' && routePath === '/picks') {
         return send(200, await deps.picks.view())
+      }
+      // ── 反馈与许愿 ──────────────────────────────────────────────────────────
+      // The page talks to these five routes and nothing else. Two properties are
+      // load-bearing and easy to lose in a refactor:
+      //
+      //  · the sign-in token never appears in any response — `status` answers
+      //    only `{signedIn, login}`, and the token itself stays in this process;
+      //  · a failed submission is never reported as success. The proxy already
+      //    refuses a missing receipt id, and a 401 from the collector is turned
+      //    into a 401 here so the page can drop to "signed out" and keep the
+      //    text the user typed.
+      if (routePath === '/feedback' || routePath.startsWith('/feedback/')) {
+        if (deps.feedback === undefined) return send(503, { error: '反馈服务不可用' })
+        const action = routePath.slice('/feedback'.length)
+        if (method === 'GET' && action === '') return send(200, deps.feedback.status())
+        if (method === 'POST' && action === '/start') return send(200, await deps.feedback.start())
+        if (method === 'POST' && action === '/poll') {
+          const body = await readJson(req)
+          return send(200, await deps.feedback.poll(body))
+        }
+        if (method === 'POST' && action === '/signout') return send(200, deps.feedback.signOut())
+        if (method === 'POST' && action === '/submit') {
+          const body = await readJson(req)
+          if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+            return send(400, { error: 'the request body must be a JSON object' })
+          }
+          // The version is stamped here rather than trusted from the page: a
+          // report is only actionable if it names the build that produced it.
+          return send(200, await deps.feedback.submit({
+            ...body,
+            version: deps.meta?.().version ?? '',
+            platform: typeof body.platform === 'string' ? body.platform : '',
+          }))
+        }
+        return send(404, { error: 'not found' })
       }
       if (method === 'POST' && routePath === '/announcements/ack') {
         const body = await readJson(req)
@@ -2144,7 +2518,11 @@ export function createApiRoutes(deps) {
           next.forward = forward
         }
         if (patch.egress !== undefined) {
-          const egressPatch = pick(patch.egress, ['enabled', 'mode', 'url', 'mihomoPath'])
+          const egressPatch = pick(patch.egress, ['enabled', 'mode', 'url', 'mihomoPath', 'subscriptionIntervalSeconds'])
+          if (egressPatch.subscriptionIntervalSeconds !== undefined) {
+            try { normalizeSubscriptionInterval(egressPatch.subscriptionIntervalSeconds) }
+            catch (error) { return send(400, { error: error.message }) }
+          }
           if (egressPatch.mode !== undefined && egressPatch.mode !== 'subscription' && egressPatch.mode !== 'client') {
             return send(400, { error: 'the egress mode is "subscription" or "client"' })
           }
@@ -2167,6 +2545,7 @@ export function createApiRoutes(deps) {
           deps.settings.value = current
           return send(500, { error: 'could not persist settings' })
         }
+        if (next.updateCheckHours !== current.updateCheckHours) deps.update?.reschedule?.()
         if (Object.keys(visibility).length > 0) deps.onVisibilityChanged?.()
         await deps.syncForward()
         await deps.syncRelay()
@@ -2175,8 +2554,8 @@ export function createApiRoutes(deps) {
       }
       if (method === 'POST' && routePath === '/refresh') {
         // A listing refresh must not turn into a probe round; only /reprobe does.
-        await deps.refreshCatalog({ probe: false, force: true })
-        return send(200, { ok: true, ...buildSummary(deps) })
+        const { sources } = await deps.refreshCatalog({ probe: false, force: true, report: true }) ?? {}
+        return send(200, { ok: true, ...buildSummary(deps), sources })
       }
       if (method === 'POST' && routePath === '/reprobe') {
         // One probe, one model: the caller's pick, or the roster head. The
@@ -2187,14 +2566,20 @@ export function createApiRoutes(deps) {
       }
       if (method === 'POST' && routePath === '/lane/clear') {
         // 换出口后重试一次：出口已变（或用户自备了新出口代理），把额度断路器
-        // 清掉，让下一次手动检测/真实回合重新出发。一次调用只清一次。
+        // 和每个出口的冷却一起清掉，让下一次手动检测/真实回合重新出发。
         const cleared = deps.clearLaneBreaker()
-        return send(200, { ok: true, cleared, ...buildSummary(deps) })
+        const exits = clearLaneExits()
+        return send(200, { ok: true, cleared, exits, ...buildSummary(deps) })
       }
       if (method === 'POST' && routePath === '/lane/echo') {
         // 测试出口：打第三方回显服务，不打免费网关 —— 一次测试不花配额。
+        // 请求体可带 `proxy` 指定测某一条出口；不带则测车道当前会选的那条。
+        const body = await readJson(req).catch(() => ({}))
         try {
-          const echo = await laneProxyEcho({ signal: req.signal ?? undefined })
+          const echo = await laneProxyEcho({
+            signal: req.signal ?? undefined,
+            proxy: typeof body?.proxy === 'string' ? body.proxy : undefined,
+          })
           return send(200, { ok: true, ...echo })
         } catch (error) {
           return send(502, { ok: false, error: String(error?.message ?? error).slice(0, 200) })
@@ -2230,8 +2615,16 @@ export function createApiRoutes(deps) {
           // `updates` feeds the soak countdown on the Installed tab; `audit`
           // gives the page its own 最近操作 trail; the settings bit lets the
           // toolbar's auto-update switch render the value it will write.
+          // Native rows in the market install through the plugin-platform store,
+          // not `/extensions/install`. The page has to know two things before it
+          // can offer that action: whether a store is mounted at all (without
+          // one every `/native/rpc` call is 503 NATIVE_CANDIDATE_NOT_ENABLED),
+          // and which package ids the store already owns, so an installed native
+          // row reads 已安装 instead of offering 安装 forever.
+          const nativeStatus = await nativeMarketStatus(deps.nativeCandidate)
           return send(200, {
             installed: extensions.listInstalled().filter(record => record.builtin !== true),
+            native: nativeStatus,
             registry: status.registry,
             registryError: status.error,
             updates: extensions.updatesAvailable(),
@@ -2243,7 +2636,9 @@ export function createApiRoutes(deps) {
         if (method === 'POST' && routePath === '/extensions/registry/refresh') {
           try {
             await extensions.refreshRegistry({ force: true })
-            return send(200, { ok: true, installed: extensions.listInstalled().filter(record => record.builtin !== true), registry: extensions.registryView() })
+            const status = await extensions.registryStatusSoon()
+            return send(200, { ok: true, installed: extensions.listInstalled().filter(record => record.builtin !== true),
+              registry: status.registry, registryError: status.error })
           } catch (error) {
             return send(502, { error: String(error?.message ?? error), installed: extensions.listInstalled().filter(record => record.builtin !== true) })
           }
@@ -2251,16 +2646,55 @@ export function createApiRoutes(deps) {
         if (method === 'POST' && routePath === '/extensions/install') {
           const body = await readJson(req)
           try {
-            const record = await extensions.install(String(body?.id ?? ''), { version: typeof body?.version === 'string' ? body.version : undefined })
-            return send(200, { ok: true, record, installed: extensions.listInstalled().filter(record => record.builtin !== true) })
+            const id = String(body?.id ?? '')
+            // A native row cannot go through `extensions.install`: that path is
+            // the legacy VM installer, whose static scan admits only `ofm:sdk`
+            // imports and rejects a native package's relative ones. Route it to
+            // the installation store instead, which plans against the digest the
+            // signed index published and verifies the bytes before mounting.
+            const nativeRow = nativeMarketRow(extensions, id)
+            if (nativeRow !== undefined) {
+              const record = await installNativeMarketRow(deps.nativeCandidate, nativeRow, { version: typeof body?.version === 'string' ? body.version : undefined })
+              // The marker is `nativeInstall`, not `native`: the page spreads
+              // this response over its state, and `native` is the store roster
+              // block — reusing that key would replace the roster with `true`.
+              return send(200, { ok: true, record, nativeInstall: true, installed: extensions.listInstalled().filter(record => record.builtin !== true) })
+            }
+            const record = await extensions.install(id, { version: typeof body?.version === 'string' ? body.version : undefined })
+            return send(200, { ok: true, record, nativeInstall: false, installed: extensions.listInstalled().filter(record => record.builtin !== true) })
           } catch (error) {
             return send(400, { error: String(error?.message ?? error) })
           }
         }
+        if (method === 'GET' && routePath === '/extensions/history') {
+          try {
+            const id = url.searchParams.get('id') ?? ''
+            return send(200, { id, versions: extensions.installedHistory(id) })
+          } catch (error) { return send(400, { error: String(error?.message ?? error) }) }
+        }
+        if (method === 'POST' && routePath === '/extensions/pin') {
+          const body = await readJson(req)
+          try {
+            const record = extensions.setPinnedVersion(String(body?.id ?? ''), body?.version === null ? null : String(body?.version ?? ''))
+            return send(200, { ok: true, record, installed: extensions.listInstalled().filter(record => record.builtin !== true), registry: extensions.registryView() })
+          } catch (error) { return send(400, { error: String(error?.message ?? error) }) }
+        }
+        if (method === 'POST' && routePath === '/extensions/rollback') {
+          const body = await readJson(req)
+          try {
+            const record = await extensions.rollback(String(body?.id ?? ''), String(body?.version ?? ''))
+            return send(200, { ok: true, record, installed: extensions.listInstalled().filter(record => record.builtin !== true) })
+          } catch (error) { return send(400, { error: String(error?.message ?? error) }) }
+        }
         if (method === 'POST' && routePath === '/extensions/uninstall') {
           const body = await readJson(req)
           try {
-            await extensions.uninstall(String(body?.id ?? ''))
+            const id = String(body?.id ?? '')
+            if (await isNativeMarketInstallation(extensions, deps.nativeCandidate, id)) {
+              const result = await uninstallNativeMarketRow(deps.nativeCandidate, id)
+              return send(200, { ok: true, nativeUninstall: true, ...result, installed: extensions.listInstalled().filter(record => record.builtin !== true) })
+            }
+            await extensions.uninstall(id)
             return send(200, { ok: true, installed: extensions.listInstalled().filter(record => record.builtin !== true) })
           } catch (error) {
             return send(400, { error: String(error?.message ?? error) })
@@ -2269,7 +2703,12 @@ export function createApiRoutes(deps) {
         if (method === 'POST' && routePath === '/extensions/toggle') {
           const body = await readJson(req)
           try {
-            const record = await extensions.setEnabled(String(body?.id ?? ''), body?.enabled === true)
+            const id = String(body?.id ?? ''), enabled = body?.enabled === true
+            if (await isNativeMarketInstallation(extensions, deps.nativeCandidate, id)) {
+              const result = await setNativeMarketEnabled(deps.nativeCandidate, id, enabled)
+              return send(200, { ok: true, nativeToggle: true, record: { ...result, state: result.enabled ? 'running' : 'stopped' }, installed: extensions.listInstalled().filter(record => record.builtin !== true) })
+            }
+            const record = await extensions.setEnabled(id, enabled)
             return send(200, { ok: true, record, installed: extensions.listInstalled().filter(record => record.builtin !== true) })
           } catch (error) {
             return send(400, { error: String(error?.message ?? error) })
@@ -2352,6 +2791,7 @@ export function createApiRoutes(deps) {
       }
       if (method === 'POST' && routePath === '/bench') {
         const body = await readJson(req)
+        if (pausedSelection(body?.model, deps.settings.get().combos)) throw eacUnavailable()
         const controller = new AbortController()
         const abort = () => controller.abort(new UpstreamError('Text test cancelled', CODE.aborted))
         res.once?.('close', abort)
@@ -2366,6 +2806,13 @@ export function createApiRoutes(deps) {
       }
       return send(404, { error: 'not found' })
     } catch (error) {
+      if (routePath === '/engine/optional' || routePath.startsWith('/engine/optional/') || deps.optionalWorkbench && (
+        routePath === '/engine/start' || routePath === '/engine/refresh' || routePath.startsWith('/engine/ui')
+      )) {
+        const failure = workbenchHttpFailure(error)
+        return send(failure.status, { error: failure.error })
+      }
+      if (error?.code === EAC_PAUSED.code) return send(503, { error: EAC_PAUSED.message, code: EAC_PAUSED.code })
       const status = Number(error?.statusCode)
       const responseStatus = Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500
       if (routePath === '/subscriptions' || routePath.startsWith('/subscriptions/')) {
@@ -2431,6 +2878,10 @@ function publicTokenSaver(section) {
     prompts: { caveman: config.caveman, ponytail: config.ponytail },
     cavemanLevels: CAVEMAN_LEVELS,
     ponytailLevels: PONYTAIL_LEVELS,
+    // The URL is not a credential in the key sense, but it is user input that
+    // can carry one in its path — so it is echoed as configured, and the probe
+    // route is what reports whether anything answers it.
+    headroom: config.headroom,
   }
 }
 
@@ -2448,6 +2899,7 @@ function publicAggregate(section) {
   const providers = section?.providers ?? {}
   const out = {}
   for (const [id, value] of Object.entries(providers)) {
+    if (!isUserProvider({ id })) continue
     if (value === null || typeof value !== 'object') continue
     const key = typeof value.apiKey === 'string' ? value.apiKey : ''
     out[id] = {
@@ -2466,7 +2918,7 @@ function publicAggregate(section) {
 
 /** The provider registry, compact enough for one settings page to hold. */
 function publicProviderRegistry() {
-  return listProviders().map(provider => ({
+  return listProviders().filter(isUserProvider).map(provider => ({
     id: provider.id,
     name: provider.name,
     category: provider.category,
@@ -2673,6 +3125,7 @@ function publicSettings(settings, forwardInfo, egressInfo) {
     // the settings page's own ask (see src/egress.js `outletLabel`).
     egress: {
       ...pick(settings.egress ?? {}, ['enabled', 'mode', 'mihomoPath']),
+      subscriptionIntervalSeconds: settings.egress?.subscriptionIntervalSeconds ?? 86400,
       hasUrl: String(settings.egress?.url ?? '') !== '',
       urlLabel: outletLabel(settings.egress?.url ?? ''),
       outlet: egressInfo?.outlet ?? '',
@@ -2696,17 +3149,29 @@ function buildSummary(deps) {
   const update = deps.update.status()
   const feedView = deps.announcements.view()
   const defaultMaxTokens = deps.settings.get().defaultMaxTokens
+  // Read per summary, not captured at boot: a process that outlived the Bun
+  // installation must stop claiming the transport is unavailable. A plain
+  // boolean is still accepted for compositions and tests that predate the
+  // function form.
+  const bunReady = typeof deps.bunAvailable === 'function' ? deps.bunAvailable() : deps.bunAvailable !== false
   // Lanes that carry no availability verdict of their own. The absorbed channels
   // and the aggregate lane are named by a listing round that already succeeded,
   // and a combo is a view over rows that were themselves named — none of them is
   // pinged. A listing is not an inference verdict; explicit tests add their own samples.
   const unprobed = entry => isEacEntry(entry) || isKiloEntry(entry) || isAggregateEntry(entry) || isComboEntry(entry) || isSubscriptionEntry(entry)
+  const eacAuth = deps.eacAuth?.cached?.() ?? null
   return {
-    catalog: state.catalog.map(entry => ({
+    eacPreview: freshEacAuthorization(eacAuth) ? eacModelPreview() : [],
+    catalog: visibleModelRows(state.catalog, eacAuth).map(entry => ({
       ...entry,
-      hiddenByUser: isModelHidden(entry, state.settings),
-      hiddenByGroup: isModelHidden(entry, { ...state.settings, hiddenModelIds: [] }),
-      ...modelAvailability(entry.id, snapshot, unprobed(entry)),
+      hiddenByUser: hiddenIdsFor(entry, state.visibility).length > 0,
+      hiddenIds: hiddenIdsFor(entry, state.visibility),
+      visibleIds: visibleIdsFor(entry, state.visibility),
+      hiddenByGroup: isModelHiddenByGroup(entry, state.settings),
+      hiddenByLane: isModelHiddenByLane(entry, state.visibility),
+      hiddenByAllowlist: isModelHiddenByAllowlist(entry, state.visibility),
+      visibilityLane: visibilityLaneOf(entry),
+      ...modelAvailability(entry.id, snapshot, unprobed(entry), { bunAvailable: bunReady }),
       // What each rung of the effort menu will really put on the wire for this
       // model, so the page never shows a 32K "output ceiling" beside a call that
       // was cut off at 8K. A model with no effort menu has no ladder to show;
@@ -2725,15 +3190,30 @@ function buildSummary(deps) {
     // renders as the countdown / lock banner, and the proxy seam issue #708's
     // bypass reduces to. `lane` is null until a real verdict exists.
     lane: snapshot.lane ?? null,
+    // The breaker's own verdict, evaluated now: `{ok: true}` unless a recorded
+    // window is still open. The raw `lane` row above says what was recorded
+    // (and when); this says whether it still binds, so the page can decide
+    // whether to offer the release button without re-deriving the rules. It is
+    // also where the 30-minute read-side clamp shows up: an oversized window
+    // written by an older build reports as open only until `retryAt` here.
+    laneGate: deps.laneGate?.() ?? { ok: true },
     freeLane: {
       proxyActive: freeLaneProxyActive(),
-      proxyConfigured: String(deps.settings.get().freeLane?.proxyUrl ?? '').trim() !== '',
+      proxyConfigured: (Array.isArray(deps.settings.get().freeLane?.proxies) && deps.settings.get().freeLane.proxies.length > 0)
+        || String(deps.settings.get().freeLane?.proxyUrl ?? '').trim() !== '',
+      // The configured exits with their live cooldown, so the page can show
+      // which route is spent and for how long. Labels are masked (protocol, host,
+      // port only) — an exit URL routinely carries credentials in its userinfo.
+      exits: freeLaneExitSnapshot(),
+      maxTries: Number(deps.settings.get().freeLane?.maxTries) || 3,
       transport: process.env.OUR_FREE_MODEL_FREE_TRANSPORT ?? 'auto',
     },
     // Environment readiness for the free lane: the official POST inference
     // needs a local Bun, and a user who never learns that reads only a failed
-    // turn. Probed once at boot (see the readiness effect below).
-    bun: deps.bunAvailable !== false,
+    // turn. Re-probed on each summary read (see `bunReady` above), so the pill
+    // disappears as soon as the executable is installed.
+    bun: bunReady,
+    catalogSyncedAt: deps.settings.get().catalogSyncedAt ?? 0,
     probedAt: snapshot.at ?? 0,
     announcementVersion: ANNOUNCEMENT_VERSION,
     disclaimerVersion: DISCLAIMER_VERSION,
@@ -2747,7 +3227,7 @@ function buildSummary(deps) {
     // The last GitHub-authorization verdict (the settings page refreshes it via
     // /eac/status on mount). `authorized: false` with the lane available is the
     // one state the model cards badge as locked.
-    eacAuth: deps.eacAuth?.cached?.() ?? null,
+    eacAuth,
     // Whether the absorbed free-channel pack is live on this host, and its
     // failure reason when it is not (see the mount in `apply`).
     channels: deps.channels?.() ?? { state: 'unknown', error: '' },
@@ -2755,3 +3235,93 @@ function buildSummary(deps) {
     update: { available: update.available, latest: update.latest, current: update.current, checkedAt: update.checkedAt, applying: update.applying, managed: update.managed === true },
   }
 }
+
+/**
+ * Server-push channel: one Server-Sent-Events route that every open web surface
+ * subscribes to. See src/push.js history: inlined to stay inside the release
+ * set's 80-file cap.
+ */
+const HEARTBEAT_MS = 25_000
+
+export function createPushHub({ logger = console, heartbeatMs = HEARTBEAT_MS } = {}) {
+  /** @type {Set<import('node:http').ServerResponse>} */
+  const clients = new Set()
+  let heartbeat = undefined
+
+  function startHeartbeat() {
+    if (heartbeat !== undefined || clients.size === 0) return
+    heartbeat = setInterval(() => {
+      for (const res of clients) {
+        if (res.writableEnded === true || res.destroyed === true) { clients.delete(res); continue }
+        res.write(': ping\n\n')
+      }
+      if (clients.size === 0) stopHeartbeat()
+    }, heartbeatMs)
+    heartbeat.unref?.()
+  }
+
+  function stopHeartbeat() {
+    if (heartbeat === undefined) return
+    clearInterval(heartbeat)
+    heartbeat = undefined
+  }
+
+  return {
+    /** @returns {number} how many surfaces are currently attached */
+    get size() { return clients.size },
+    /**
+     * Adopt one request as a live event stream. The route handler has already
+     * passed the trust fence; this takes ownership of the response.
+     */
+    attach(req, res, hello, signal) {
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        connection: 'keep-alive',
+        'x-accel-buffering': 'no',
+      })
+      res.write(': connected\n\n')
+      if (hello !== undefined) this.sendTo(res, 'hello', hello)
+      clients.add(res)
+      startHeartbeat()
+      const drop = () => {
+        req.off('close', drop)
+        res.off('close', drop)
+        signal?.removeEventListener('abort', onAbort)
+        clients.delete(res)
+        if (clients.size === 0) stopHeartbeat()
+      }
+      const onAbort = () => {
+        drop()
+        if (!res.writableEnded && !res.destroyed) res.end()
+      }
+      req.once('close', drop)
+      res.once('close', drop)
+      if (signal?.aborted) onAbort()
+      else signal?.addEventListener('abort', onAbort, { once: true })
+    },
+    sendTo(res, event, data) {
+      if (res.writableEnded === true || res.destroyed === true) { clients.delete(res); return }
+      try {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data ?? {})}\n\n`)
+      } catch (error) {
+        clients.delete(res)
+        logger.debug?.(`our-free-model push: dropped client (${error?.message ?? error})`)
+      }
+    },
+    /** Broadcast one event to every attached surface. */
+    emit(event, data) {
+      for (const res of [...clients]) this.sendTo(res, event, data)
+    },
+    /** Close every stream; called from the fiber dispose so a hot reload or
+     *  uninstall never leaves a half-open response behind. */
+    dispose() {
+      for (const res of [...clients]) {
+        try { res.end() } catch { /* already gone */ }
+      }
+      clients.clear()
+      stopHeartbeat()
+    },
+  }
+}
+

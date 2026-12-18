@@ -19,6 +19,7 @@ struct ServiceState {
     process: Mutex<Option<ServiceProcess>>,
     stopping: AtomicBool,
     updating: AtomicBool,
+    reopening: AtomicBool,
 }
 
 #[tauri::command]
@@ -37,15 +38,10 @@ async fn install_desktop_update(app: tauri::AppHandle, window: tauri::WebviewWin
     let owned = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let verified = update::prepare(&data_dir, env!("CARGO_PKG_VERSION"))?;
+        // Keep the current service, session and window origin intact until the
+        // helper acknowledges readiness. It waits for this process to exit.
+        update::handoff(verified)?;
         stop_service(&owned);
-        if let Err(error) = update::handoff(verified) {
-            if let Ok(address) = start_service(&owned) {
-                if let Some(window) = owned.get_webview_window("main") {
-                    if let Ok(url) = address.parse() { let _ = window.navigate(url); }
-                }
-            }
-            return Err(error);
-        }
         owned.exit(0);
         Ok(())
     }).await.unwrap_or_else(|_| Err("安装交接任务未完成".to_string()));
@@ -89,7 +85,13 @@ fn start_service(app: &tauri::AppHandle) -> Result<String, String> {
     if state.stopping.load(Ordering::SeqCst) {
         return Err("应用正在退出".into());
     }
-    let process = ServiceProcess::start(&node, &host, &data_dir)?;
+    let process = ServiceProcess::start(&node, &host, &data_dir).map_err(|message| {
+        // Never redirect arbitrary service stderr or the successful handshake.
+        if let Ok(directory) = app.path().app_log_dir() {
+            let _ = service::log_startup_failure(&directory, &message);
+        }
+        message
+    })?;
     if state.stopping.load(Ordering::SeqCst) {
         return Err("应用正在退出".into());
     }
@@ -146,6 +148,20 @@ fn set_main_webview_visible(app: &tauri::AppHandle, visible: bool) {
     }
 }
 
+fn theme_background(theme: tauri::Theme) -> tauri::utils::config::Color {
+    match theme {
+        tauri::Theme::Dark => tauri::utils::config::Color(5, 5, 6, 255),
+        _ => tauri::utils::config::Color(246, 246, 247, 255),
+    }
+}
+
+fn startup_background(app: &tauri::AppHandle) -> tauri::utils::config::Color {
+    let theme = app.get_webview_window("splash")
+        .and_then(|window| window.theme().ok())
+        .unwrap_or(tauri::Theme::Dark);
+    theme_background(theme)
+}
+
 fn show_main(app: &tauri::AppHandle, address: &str) -> tauri::Result<()> {
     let url: tauri::Url = address.parse().expect("服务握手已校验 URL");
     let origin = url.origin().ascii_serialization();
@@ -182,6 +198,7 @@ fn show_main(app: &tauri::AppHandle, address: &str) -> tauri::Result<()> {
         .unwrap_or(((1280.0, 800.0), (960.0, 560.0)));
     WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("Our Free Model")
+        .background_color(startup_background(app))
         .inner_size(width, height)
         .min_inner_size(min_width, min_height)
         .prevent_overflow()
@@ -201,6 +218,49 @@ fn show_main(app: &tauri::AppHandle, address: &str) -> tauri::Result<()> {
     Ok(())
 }
 
+// Native tray/second-instance action only. No webview command or event can
+// request a new login capability, including a same-origin or sandboxed frame.
+fn refresh_management_login(app: &tauri::AppHandle) {
+    let state = app.state::<ServiceState>();
+    if state.stopping.load(Ordering::SeqCst) || state.updating.load(Ordering::SeqCst)
+        || state.reopening.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err()
+    {
+        return;
+    }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let result = (|| {
+            let state = handle.state::<ServiceState>();
+            let mut guard = state.process.lock().map_err(|_| "Desktop service state is unavailable")?;
+            if state.stopping.load(Ordering::SeqCst) || state.updating.load(Ordering::SeqCst) {
+                return Err("Desktop service is stopping".to_string());
+            }
+            guard.as_mut().ok_or("Desktop service has not started")?.bootstrap()
+        })();
+        match result {
+            Ok(address) => {
+                let window_handle = handle.clone();
+                let scheduled = handle.run_on_main_thread(move || {
+                    let state = window_handle.state::<ServiceState>();
+                    if !state.stopping.load(Ordering::SeqCst) && !state.updating.load(Ordering::SeqCst) {
+                        if let Some(window) = window_handle.get_webview_window("main") {
+                            if let Ok(url) = address.parse() { let _ = window.navigate(url); }
+                        }
+                    }
+                    state.reopening.store(false, Ordering::SeqCst);
+                });
+                if scheduled.is_err() {
+                    handle.state::<ServiceState>().reopening.store(false, Ordering::SeqCst);
+                }
+            }
+            Err(message) => {
+                eprintln!("{message}");
+                handle.state::<ServiceState>().reopening.store(false, Ordering::SeqCst);
+            }
+        }
+    });
+}
+
 fn show_existing(app: &tauri::AppHandle) {
     if let Some(window) = app
         .get_webview_window("main")
@@ -210,6 +270,7 @@ fn show_existing(app: &tauri::AppHandle) {
         let _ = window.show();
         set_main_webview_visible(app, true);
         let _ = window.set_focus();
+        if window.label() == "main" { refresh_management_login(app); }
     }
 }
 
@@ -219,10 +280,14 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_existing(app)))
         .setup(|app| {
             app.manage(ServiceState::default());
-            WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
+            let splash = WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
                 .title("Our Free Model").inner_size(400.0, 300.0).center()
+                .background_color(theme_background(tauri::Theme::Dark))
                 .resizable(false).decorations(false).always_on_top(true).skip_taskbar(true)
                 .build()?;
+            if let Ok(theme) = splash.theme() {
+                let _ = splash.set_background_color(Some(theme_background(theme)));
+            }
             let show = MenuItem::with_id(app, "show", "打开面板", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
@@ -258,6 +323,7 @@ pub fn run() {
                     let message = serde_json::to_string(&message).unwrap();
                     let _ = WebviewWindowBuilder::new(&handle, "main", WebviewUrl::App("error.html".into()))
                         .title("Our Free Model — 启动失败").inner_size(620.0, 300.0).center()
+                        .background_color(startup_background(&handle))
                         .initialization_script(format!("document.addEventListener('DOMContentLoaded',()=>{{document.getElementById('reason').textContent={message};}})"))
                         .build();
                 }

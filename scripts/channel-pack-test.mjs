@@ -8,10 +8,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 import { verifyChannelModelActions } from './channel-model-actions-test.mjs'
 import { verifyChannelCreditsUi } from './channel-credits-ui-test.mjs'
 import { verifyChannelCreditsRpc } from './channel-credits-rpc-test.mjs'
 import { verifyChannelImagePricing } from './channel-image-pricing-test.mjs'
+import { verifyMinimaxFailover } from './minimax-failover-test.mjs'
+import { verifyTraeMaxContextRpc } from './trae-max-context-rpc-test.mjs'
+import { verifyTraeAccountRateLimits, verifyTraeRateLimitCooldowns } from './trae-rate-limit-test.mjs'
+import { verifyTraeBillingAdapter } from './trae-billing-adapter-test.mjs'
+import { verifyRaccoonRestriction } from './raccoon-restriction-test.mjs'
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'ofm-channel-pack-'))
 const kernel = new URL('./lib/channel-pack-kernel.mjs', import.meta.url).href
@@ -19,12 +25,24 @@ const sourceMode = process.argv.includes('--source')
 const ts = sourceMode ? (await import('typescript')).default : undefined
 const RealContext = sourceMode ? (await import('@deepseek-ai/cordis')).Context : undefined
 const RealBlockAssembler = sourceMode ? (await import('@deepseek-ai/dsh-llm')).BlockAssembler : undefined
+const hostRetryPolicy = sourceMode ? (await import('@deepseek-ai/dsh-llm')).resolveRetryPolicy(undefined, 'fixture') : undefined
 const realLlmInvariant = sourceMode ? await import('@deepseek-ai/dsh-llm/invariant') : undefined
 const sourceRoot = new URL('../vendor/channel-pack/src/', import.meta.url).href
 const llmKernel = `data:text/javascript,${encodeURIComponent(`
 export * from ${JSON.stringify(kernel)}
 export class LlmError extends Error {
-  constructor(message, code, options) { super(message, options); this.code = code; this.status = options?.status }
+  constructor(message, code, options) {
+    super(message, options)
+    this.code = code
+    this.status = options?.status
+    // 与真实 dsh-llm 的 LlmError 对齐：渠道适配器会从 failure 上读
+    // providerRetryAfterMs（429 的 Retry-After 冷却时长）。
+    this.failure = Object.freeze({
+      message, code,
+      ...(options?.status === undefined ? {} : { status: options.status }),
+      ...(options?.providerRetryAfterMs === undefined ? {} : { providerRetryAfterMs: options.providerRetryAfterMs }),
+    })
+  }
 }
 let nextMessage = 0
 export function createUserMessage(value) { return { id: 'fixture-message-' + ++nextMessage, ...value } }
@@ -56,8 +74,20 @@ const hooks = registerHooks({
 process.env.DSH_CHANNEL_PACK_STATE_DIR = scratch
 process.env.DSH_HOME = scratch
 process.env.DSH_OPENAI_GATEWAY_ENABLED = '0'
+process.env.QODER_UMID_CACHE_PATH = path.join(scratch, 'missing-umid.json')
 process.env.QODER_MACHINE_TOKEN_PATH = path.join(scratch, 'machine-token.json')
 process.env.QODER_RUNTIME_INFO = path.join(scratch, 'missing-runtime-info.exe')
+if (process.argv.includes('--trae-identity-child')) {
+  try {
+    const { traeChatDeviceId, traeChatMachineId } = await import('../vendor/channel-pack/src/trae.ts')
+    const input = { uid: '7300000000000000001', device_id: '', machine_id: '' }
+    console.log(JSON.stringify([traeChatDeviceId(input), traeChatMachineId(input)]))
+  } finally {
+    hooks.deregister()
+    fs.rmSync(scratch, { recursive: true, force: true })
+  }
+  process.exit(0)
+}
 const savedFetch = globalThis.fetch
 const fetched = []
 /**
@@ -87,6 +117,7 @@ const adapters = new Map()
 const writes = []
 const creds = new Map([['OPENCODE_ACCOUNT_EXISTING', { value: '{"api_key":"test-existing-key"}' }]])
 const services = {
+  lobsteraiAuth: Object.freeze({ plugin: 'dsh-codearts' }),
   profileContext: { home: scratch },
   credentials: {
     resolve: async ref => creds.get(ref),
@@ -129,12 +160,46 @@ fs.writeFileSync(path.join(scratch, 'channel-pack/state.json'), JSON.stringify(s
 try {
   const pack = await import(sourceMode ? '../vendor/channel-pack/src/index.ts' : '../vendor/channel-pack/pack.js')
   const { apply } = pack
+  // Mount a second plugin first, using the unqualified names it owns on the same host.
+  const sibling = new Map()
+  const otherPlugin = {
+    apply(host) {
+      for (const id of ['qoder', 'qodercn', 'trae', 'cline', 'loomy', 'raccoon', 'minimax', 'minimaxintl', 'gemini', 'zcode']) {
+        const service = Object.freeze({ plugin: 'dsh-codearts', id })
+        sibling.set(id, service)
+        host.provide(`${id}Auth`, service)
+      }
+    },
+  }
+  otherPlugin.apply(ctx)
+  const otherLobsteraiAuth = services.lobsteraiAuth
   apply(ctx, { disableOpencode: true, outlet })
   await new Promise(resolve => setImmediate(resolve))
+  if (process.argv.includes('--raccoon-only')) {
+    await verifyRaccoonRestriction()
+  } else if (process.argv.includes('--trae-only')) {
+    const { TraeAdapter } = await import('../vendor/channel-pack/src/trae-adapter.ts')
+    await verifyTraeChatDeviceId()
+    await verifyTraeRateLimitCooldowns(TraeAdapter)
+    await verifyTraeBillingAdapter(TraeAdapter)
+    await verifyTraeAccountRateLimits({ ctx, adapter: adapters.get('trae'), creds, outletState })
+  } else {
+  for (const [id, service] of sibling) {
+    assert.equal(ctx.get(`${id}Auth`), service, `other plugin retains ${id}Auth`)
+    const own = ctx.get(`our-free-model:${id}Auth`)
+    assert.notEqual(own, service)
+    assert.equal(own?.product.id, id, `OFM owns a separate ${id} service`)
+  }
+  console.log('ok  #1282: both plugins retain their authentication services, including both MiniMax sites')
+  assert.equal(services.lobsteraiAuth, otherLobsteraiAuth, 'OFM never replaces the other plugin\'s bare LobsterAI service')
+  assert.ok(services['our-free-model:lobsteraiAuth'], 'OFM registers its own namespaced LobsterAI service')
+  assert.notEqual(services['our-free-model:lobsteraiAuth'], otherLobsteraiAuth)
+  assert.equal(services['our-free-model:lobsteraiAuth'].product.id, 'lobsterai')
+  console.log('ok  #1080: OFM and another plugin retain separate LobsterAI authentication services')
   assert.equal(adapters.has('opencode'), false, 'disabled account provider is not registered')
-  assert.equal(adapters.size, 10, 'all other account providers remain registered')
+  assert.equal(adapters.size, 11, 'all other account providers remain registered')
   verifyChannelImagePricing(adapters)
-  console.log('ok  十渠道同步图片计价：缺失及默认方法兜底，厂商计价优先，重复图片与已卸载图片正确计数')
+  console.log('ok  十一渠道同步图片计价：缺失及默认方法兜底，厂商计价优先，重复图片与已卸载图片正确计数')
   assert.equal(writes.length, 0, 'mount neither creates nor deletes credentials')
   assert.equal(fetched.some(url => url.includes('opencode') || url.includes('models.dev')), false, 'no OpenCode capability/catalog warmup')
   assert.deepEqual(ctx.accountPool.listAccountsByProvider('opencode'), state.accounts.filter(entry => entry.provider === 'opencode'), 'historical account data survives')
@@ -163,6 +228,7 @@ try {
   const beforeUnsupportedFetch = fetched.length
   for (const entry of unsupportedAccounts) {
     assert.equal(adapters.has(entry.provider), false, 'unsupported provider is never registered')
+    assert.equal(ctx[`our-free-model:${entry.provider}Auth`], undefined, 'unsupported auth service is never mounted')
     assert.equal(ctx[`${entry.provider}Auth`], undefined, 'unsupported auth service is never mounted')
     for (const [method, payload] of [
       ...['account.create', 'account.list', 'credits.status', 'credits.balances', 'credits.claimAll', 'model.list', 'provider.setEnabled', 'credits.permanentLock'].map(method => [method, { provider: entry.provider }]),
@@ -182,9 +248,9 @@ try {
   // than asserting an empty state after a skipped/failed run.
   await ctx.accountPool.addAccount({ id: 'automatic-loomy', provider: 'loomy', nickname: 'Auto fixture', enabled: true, refreshable: false, credentialRef: 'AUTO_LOOMY_FIXTURE', createdAt: 1 })
   creds.set('AUTO_LOOMY_FIXTURE', { value: '{"token":"fixture"}' })
-  const savedClaim = ctx.loomyAuth.claimDailyQuota
+  const savedClaim = ctx['our-free-model:loomyAuth'].claimDailyQuota
   let automaticClaims = 0
-  ctx.loomyAuth.claimDailyQuota = async () => { automaticClaims++; return { kind: 'claimed', credit: 1, streakDays: 1, isStreakDay: false } }
+  ctx['our-free-model:loomyAuth'].claimDailyQuota = async () => { automaticClaims++; return { kind: 'claimed', credit: 1, streakDays: 1, isStreakDay: false } }
   await call('usage.autoCheckin', { enabled: true })
   let automatic
   for (let n = 0; n < 100; n++) {
@@ -198,12 +264,303 @@ try {
   assert.equal(fetched.length, beforeUnsupportedFetch, 'automatic check-in sends no unsupported upstream request')
   assert.equal(automaticClaims, 1, 'supported channel actually signed in')
   assert.equal(writes.length, 0, 'startup and automatic check-in preserve all historical credentials')
-  ctx.loomyAuth.claimDailyQuota = savedClaim
+  ctx['our-free-model:loomyAuth'].claimDailyQuota = savedClaim
   await ctx.accountPool.removeAccount('automatic-loomy')
   creds.delete('AUTO_LOOMY_FIXTURE')
-  console.log(`ok  ${sourceMode ? 'source modules' : 'generated pack'}: 10 providers, no OpenCode registration/warmup, historical data retained, account RPCs refused`)
-  if (sourceMode) await verifySourceRegressions({ ctx, adapters, call, creds })
+  console.log(`ok  ${sourceMode ? 'source modules' : 'generated pack'}: 11 providers, no OpenCode registration/warmup, historical data retained, account RPCs refused`)
+  for (const provider of ['qoder', 'qodercn', 'lobsterai', 'zcode', 'trae', 'cline', 'loomy', 'raccoon', 'minimax', 'minimaxintl']) {
+    const auth = ctx[`our-free-model:${provider}Auth`]
+    const startMethod = provider === 'loomy' ? 'startWechatLogin' : 'startLogin'
+    const previousStart = auth[startMethod]
+    const persistMethod = provider === 'loomy' ? 'persistWechatLogin' : ['raccoon', 'minimax', 'minimaxintl'].includes(provider) ? 'persistLogin' : undefined
+    const previousPersist = persistMethod ? auth[persistMethod] : undefined
+    let latePersist = 0
+    let finish, closed = false
+    const result = new Promise(resolve => { finish = resolve })
+    try {
+      auth[startMethod] = async () => ({ loginUrl: 'https://example.invalid/', result, close: async () => { closed = true } })
+      if (persistMethod) auth[persistMethod] = async () => { latePersist++; throw new Error('late login must not persist') }
+      const created = await call('account.create', { provider })
+      assert.equal(created.ok, true)
+      const accountId = created.value.accountId
+      assert.equal((await call('account.delete', { accountId })).ok, true)
+      assert.equal(closed, true, `deleting an unfinished ${provider} login closes the flow`)
+      finish({ access: JSON.stringify({ access_token: 'fixture-stale', nickname: 'stale' }) })
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(ctx.accountPool.findAccount(accountId), undefined)
+      assert.equal(latePersist, 0, `deleted ${provider} login must not write late credentials`)
+    } finally {
+      auth[startMethod] = previousStart
+      if (persistMethod) auth[persistMethod] = previousPersist
+    }
+  }
+  console.log('ok  deleting an account closes its pending login and ignores late completion across ten providers')
+  {
+    const auth = ctx['our-free-model:qoderAuth']
+    const oldStart = auth.startLogin, oldSet = ctx.credentials.set
+    const previousOutlet = { ...outletState }
+    let finishLogin, releaseWrite, signalWrite
+    const beganWrite = new Promise(resolve => { signalWrite = resolve })
+    const blockedWrite = new Promise(resolve => { releaseWrite = resolve })
+    const result = new Promise(resolve => { finishLogin = resolve })
+    try {
+      outletState.active = true
+      outletState.respond = async () => new Response(JSON.stringify({ name: 'fixture-name' }))
+      auth.startLogin = async () => ({ loginUrl: 'https://example.invalid/', result, close: async () => {} })
+      ctx.credentials.set = async (ref, value) => { signalWrite(); await blockedWrite; return oldSet(ref, value) }
+      const created = await call('account.create', { provider: 'qoder' })
+      const accountId = created.value.accountId
+      const ref = ctx.accountPool.findAccount(accountId).credentialRef
+      const access = JSON.stringify({ access_token: 'fixture-token' })
+      creds.set(ref, { value: access })
+      finishLogin({ access })
+      await beganWrite
+      let deleted = false
+      const deletion = call('account.delete', { accountId }).then(value => { deleted = true; return value })
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(deleted, false, 'delete waits for a nickname write already in progress')
+      releaseWrite()
+      assert.equal((await deletion).ok, true)
+      assert.equal(creds.has(ref), false, 'the late nickname write cannot restore deleted credentials')
+    } finally {
+      releaseWrite()
+      auth.startLogin = oldStart
+      ctx.credentials.set = oldSet
+      Object.assign(outletState, previousOutlet)
+    }
+    console.log('ok  Qoder deletion waits for an in-progress nickname write')
+  }
+  for (const provider of ['zcode', 'qoder', 'qodercn', 'lobsterai', 'trae', 'cline', 'loomy', 'raccoon', 'minimax', 'minimaxintl', 'gemini']) {
+    const auth = ctx[`our-free-model:${provider}Auth`]
+    const startMethod = provider === 'loomy' ? 'startWechatLogin' : 'startLogin'
+    const oldStart = auth[startMethod]
+    let closes = 0
+    try {
+      auth[startMethod] = async () => ({ loginUrl: 'https://example.invalid/', result: new Promise(() => {}), close: async () => {
+        if (++closes === 1) throw new Error('fixture pending write')
+      } })
+      const created = await call('account.create', { provider })
+      const accountId = created.value.accountId
+      assert.equal((await call('account.delete', { accountId })).ok, false)
+      assert.ok(ctx.accountPool.findAccount(accountId), 'failed close preserves the account for a safe retry')
+      assert.equal((await call('account.delete', { accountId })).ok, true)
+      assert.equal(ctx.accountPool.findAccount(accountId), undefined)
+      assert.equal(closes, 2)
+    } finally { auth[startMethod] = oldStart }
+  }
+  console.log('ok  all providers preserve the account and retry when pending login close fails')
+  for (const provider of ['gemini', 'loomy', 'raccoon', 'minimax', 'minimaxintl']) {
+    const auth = ctx[`our-free-model:${provider}Auth`]
+    const startMethod = provider === 'loomy' ? 'startWechatLogin' : 'startLogin'
+    const persistMethod = provider === 'loomy' ? 'persistWechatLogin' : 'persistLogin'
+    const oldStart = auth[startMethod], oldPersist = auth[persistMethod]
+    let finishLogin, releaseWrite, signalWrite
+    const startedWrite = new Promise(resolve => { signalWrite = resolve })
+    const blockedWrite = new Promise(resolve => { releaseWrite = resolve })
+    const result = new Promise(resolve => { finishLogin = resolve })
+    try {
+      auth[startMethod] = async () => ({ loginUrl: 'https://example.invalid/', result, close: async () => {} })
+      auth[persistMethod] = async (_credential, { refName }) => {
+        signalWrite()
+        await blockedWrite
+        await ctx.credentials.set(refName, 'fixture-late-credential')
+        return { access: '{}', expires: 0 }
+      }
+      const created = await call('account.create', { provider })
+      assert.equal(created.ok, true)
+      const accountId = created.value.accountId
+      const ref = ctx.accountPool.findAccount(accountId).credentialRef
+      finishLogin({ access_token: 'fixture-token' })
+      await startedWrite
+      let deleted = false
+      const deletion = call('account.delete', { accountId }).then(value => { deleted = true; return value })
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(deleted, false, `${provider} delete waits for a login write already in progress`)
+      releaseWrite()
+      assert.equal((await deletion).ok, true)
+      assert.equal(creds.has(ref), false, `${provider} late login write cannot restore deleted credentials`)
+    } finally {
+      releaseWrite()
+      auth[startMethod] = oldStart
+      auth[persistMethod] = oldPersist
+    }
+  }
+  console.log('ok  deleting five providers waits for in-progress login credential writes')
+  for (const provider of ['qoder', 'qodercn', 'trae', 'cline', 'raccoon', 'gemini', 'lobsterai', 'minimax', 'minimaxintl']) {
+    const auth = ctx[`our-free-model:${provider}Auth`]
+    const accountId = `refresh-delete-${provider}`
+    const ref = `RACE_${provider.toUpperCase()}`
+    const input = { access_token: 'old-access', security_oauth_token: 'old-access', refresh_token: 'old-refresh',
+      uid: 'fixture', machine_id: 'machine', device_id: 'device', token_type: 'Bearer', scope: 'agent.default',
+      expire_time: 1, expires_at: '1', expiry: '2000-01-01T00:00:00Z' }
+    const rotated = { ...input, access_token: 'new-access', refresh_token: 'new-refresh', expires_at: String(Date.now() + 7200000) }
+    const originalSet = ctx.credentials.set
+    const method = provider.startsWith('minimax') ? 'refreshCredentialFor' : 'refreshCredential'
+    const previousRefresh = auth[method]
+    const previousOutlet = { ...outletState }
+    let entered, release
+    const writing = new Promise(resolve => { entered = resolve })
+    const gate = new Promise(resolve => { release = resolve })
+    try {
+      await ctx.accountPool.addAccount({ id: accountId, provider, nickname: accountId, enabled: true, credentialRef: ref, refreshable: true, createdAt: 1 })
+      creds.set(ref, { value: JSON.stringify(input) })
+      ctx.credentials.set = async (key, value) => {
+        if (key === ref) { entered(); await gate }
+        return originalSet(key, value)
+      }
+      if (provider === 'raccoon') {
+        outletState.active = true
+        outletState.respond = async () => Response.json({ code: 0, data: rotated })
+      } else auth[method] = async () => rotated
+      const refreshing = auth.refreshAccountCredential(ref, ctx.accountPool, accountId).catch(() => {})
+      let timer
+      await Promise.race([writing, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${provider} did not reach refresh write`)), 2000) })]).finally(() => clearTimeout(timer))
+      let deleted = false
+      const deletion = call('account.delete', { accountId }).then(value => { deleted = true; return value })
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(deleted, false, `${provider}: deletion waits for ongoing refresh write`)
+      release()
+      assert.equal((await deletion).ok, true)
+      await refreshing
+      assert.equal(creds.has(ref), false, `${provider}: refresh cannot restore deleted credentials`)
+      assert.equal(ctx.accountPool.findAccount(accountId), undefined)
+
+      // A network request that has not reached a commit must not block deletion.
+      await ctx.accountPool.addAccount({ id: accountId, provider, nickname: accountId, enabled: true, credentialRef: ref, refreshable: true, createdAt: 1 })
+      creds.set(ref, { value: JSON.stringify(input) })
+      ctx.credentials.set = originalSet
+      let requestEntered, finishRequest
+      const requested = new Promise(resolve => { requestEntered = resolve })
+      const networkGate = new Promise(resolve => { finishRequest = resolve })
+      const reply = async () => { requestEntered(); await networkGate; return rotated }
+      if (provider === 'raccoon') outletState.respond = async () => Response.json({ code: 0, data: await reply() })
+      else auth[method] = reply
+      const lateRefresh = auth.refreshAccountCredential(ref, ctx.accountPool, accountId).catch(() => {})
+      await requested
+      let deletionTimer
+      try {
+        const result = await Promise.race([
+          call('account.delete', { accountId }),
+          new Promise((_, reject) => { deletionTimer = setTimeout(() => reject(new Error(`${provider}: deletion blocked on network`)), 1000) }),
+        ])
+        assert.equal(result.ok, true)
+      } finally { clearTimeout(deletionTimer); finishRequest() }
+      await lateRefresh
+      assert.equal(creds.has(ref), false, `${provider}: late network renewal cannot restore deleted credentials`)
+    } finally {
+      release()
+      ctx.credentials.set = originalSet
+      if (provider !== 'raccoon') auth[method] = previousRefresh
+      Object.assign(outletState, previousOutlet)
+    }
+  }
+  console.log('ok  deleting accounts coordinates with in-flight refresh writes across nine providers')
+  for (const provider of ['qoder', 'qodercn', 'trae', 'cline', 'raccoon', 'gemini', 'lobsterai', 'minimax', 'minimaxintl']) {
+    const auth = ctx[`our-free-model:${provider}Auth`]
+    const ref = `RELOGIN_${provider.toUpperCase()}`
+    const old = { access_token: 'old', security_oauth_token: 'old', refresh_token: 'old-refresh', uid: 'fixture', machine_id: 'machine', device_id: 'device', token_type: 'Bearer', scope: 'agent.default', expire_time: 1, expires_at: '1', expiry: '2000-01-01T00:00:00Z' }
+    const renewed = { ...old, access_token: 'stale-renewal' }
+    const replacement = { ...old, access_token: 'new-login', refresh_token: 'new-login-refresh', user_id: 'fixture', phone: '1234', nickname: 'fixture' }
+    const method = provider.startsWith('minimax') ? 'refreshCredentialFor' : 'refreshCredential'
+    const oldRefresh = auth[method], oldSchedule = auth.scheduleRefresh, oldSet = ctx.credentials.set
+    const previousOutlet = { ...outletState }
+    let entered, release
+    const writing = new Promise(resolve => { entered = resolve })
+    const gate = new Promise(resolve => { release = resolve })
+    try {
+      creds.set(ref, { value: JSON.stringify(old) })
+      if (provider === 'raccoon') {
+        outletState.active = true
+        outletState.respond = async () => Response.json({ code: 0, data: renewed })
+      } else auth[method] = async () => renewed
+      auth.scheduleRefresh = () => {}
+      ctx.credentials.set = async (key, value) => {
+        if (key === ref && JSON.parse(value).access_token === 'stale-renewal') { entered(); await gate }
+        return oldSet(key, value)
+      }
+      const refreshing = auth.refreshAccountCredential(ref).catch(() => {})
+      let timer
+      await Promise.race([writing, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${provider} did not begin refresh write`)), 2000) })]).finally(() => clearTimeout(timer))
+      const login = provider === 'gemini' || provider === 'raccoon' || provider.startsWith('minimax')
+        ? auth.persistLogin(replacement, { refName: ref })
+        : auth.persistLogin({ access: JSON.stringify(replacement), expires: 0, loginUrl: 'fixture', refreshable: true }, { refName: ref })
+      release()
+      await Promise.all([refreshing, login])
+      assert.equal(JSON.parse(creds.get(ref).value).access_token, 'new-login', `${provider}: a newer login must win over the old refresh`)
+    } finally {
+      release()
+      ctx.credentials.set = oldSet
+      auth[method] = oldRefresh
+      auth.scheduleRefresh = oldSchedule
+      Object.assign(outletState, previousOutlet)
+      creds.delete(ref)
+    }
+  }
+  console.log('ok  a replacement login wins over an in-progress old renewal across nine providers')
+  {
+    const id = 'fixture-delete-storage-failure', ref = 'RACE_STORAGE_FAILURE'
+    const unset = ctx.credentials.unset
+    try {
+      await ctx.accountPool.addAccount({ id, provider: 'gemini', nickname: id, enabled: true, credentialRef: ref, refreshable: true, createdAt: 1 })
+      creds.set(ref, { value: '{"access_token":"fixture"}' })
+      ctx.credentials.unset = async () => { throw new Error('fixture storage failure') }
+      assert.equal((await call('account.delete', { accountId: id })).ok, false)
+      assert.ok(ctx.accountPool.findAccount(id), 'failed credential removal must preserve the account')
+      assert.equal(creds.has(ref), true)
+      ctx.credentials.unset = unset
+      assert.equal((await call('account.delete', { accountId: id })).ok, true)
+      assert.equal(creds.has(ref), false)
+    } finally { ctx.credentials.unset = unset }
+    console.log('ok  storage deletion failure preserves the account for a safe retry')
+  }
+  if (sourceMode) {
+    {
+      const { withCredentialWriteLock } = await import('../vendor/channel-pack/src/credential-write-lock.ts')
+      const store = {}, order = []
+      let release
+      const gate = new Promise(resolve => { release = resolve })
+      const first = withCredentialWriteLock(store, 'a', async () => { order.push('a1'); await gate })
+      const second = withCredentialWriteLock(store, 'a', async () => { order.push('a2') })
+      await withCredentialWriteLock(store, 'b', async () => { order.push('b') })
+      assert.deepEqual(order, ['a1', 'b'], 'different accounts remain independent')
+      release()
+      await Promise.all([first, second])
+      assert.deepEqual(order, ['a1', 'b', 'a2'])
+      await assert.rejects(withCredentialWriteLock(store, 'a', async () => { throw new Error('fixture failure') }))
+      await withCredentialWriteLock(store, 'a', async () => { order.push('after-error') })
+      assert.equal(order.at(-1), 'after-error', 'a failed write releases the lock')
+      console.log('ok  credential commits serialize per account without blocking other accounts')
+    }
+    {
+      const { readWithIdleTimeout } = await import('../vendor/channel-pack/src/sse.ts')
+      const controller = new AbortController()
+      const reason = new Error('fixture cancelled')
+      let cancelled = false
+      const stuckReader = { read: () => new Promise(() => {}), cancel: () => { cancelled = true; return new Promise(() => {}) } }
+      const outcome = readWithIdleTimeout(stuckReader, 10_000, 'fixture', controller.signal).then(() => 'success', error => error)
+      controller.abort(reason)
+      const observed = await Promise.race([outcome, new Promise(resolve => setTimeout(() => resolve('stuck'), 100))])
+      assert.equal(observed, reason, 'abort releases an unresponsive stream promptly')
+      assert.equal(cancelled, true)
+      const timeout = readWithIdleTimeout(stuckReader, 10, 'fixture').then(() => 'success', error => error)
+      const timed = await Promise.race([timeout, new Promise(resolve => setTimeout(() => resolve('stuck'), 100))])
+      assert.equal(timed.code, 'TIMEOUT', 'idle timeout does not wait for a stuck cancellation')
+      console.log('ok  unresponsive SSE reads stop on cancellation or idle timeout')
+    }
+    await verifyRaccoonRestriction()
+    const { TraeAdapter } = await import('../vendor/channel-pack/src/trae-adapter.ts')
+    await verifyTraeRateLimitCooldowns(TraeAdapter)
+    await verifyTraeBillingAdapter(TraeAdapter)
+    const { verifyGeminiManualRpc } = await import('./gemini-manual-rpc-test.mjs')
+    await verifyGeminiManualRpc(call)
+    const { verifyChannelCompatibility } = await import('./channel-compatibility-test.mjs')
+    await verifyChannelCompatibility({ adapters, outletState, ctx })
+    await verifySourceRegressions({ ctx, adapters, call, creds })
+  }
+  await verifyTraeAccountRateLimits({ ctx, adapter: adapters.get('trae'), creds, outletState })
+  await verifyTraeMaxContextRpc({ ctx, call, scratch, adapters })
   await verifyChannelCreditsRpc({ ctx, call, creds, adapters, outletState })
+  await verifyMinimaxFailover({ ctx, adapters, creds })
   console.log('ok  实际渠道 RPC：七渠道仅账号池凭据即可查余额，ZCode 账号池回退及缺凭据反馈')
 
   // A failed browser callback must become a terminal, readable poll result.
@@ -281,13 +638,13 @@ try {
     visit(node.children)
   }
   visit(tree)
-  assert.equal(cards.length, 10)
+  assert.equal(cards.length, 11)
   for (const provider of ['opencode', 'unsupported-alpha', 'unsupported-beta']) assert.equal(cards.includes(provider), false)
   assert.deepEqual([...cards].sort(), [...adapters.keys()].sort(), 'UI and mounted account providers agree')
-  console.log('ok  actual channel page: 10 account cards, OpenCode and unsupported providers removed')
+  console.log('ok  actual channel page: 11 account cards, OpenCode and unsupported providers removed')
   await verifyChannelModelActions()
   await verifyChannelCreditsUi()
-  console.log('ok  共享渠道余额：十渠道能力、失败原因、重试、签到反馈和请求交错')
+  console.log('ok  共享渠道余额：十一渠道能力、失败原因、重试、签到反馈和请求交错')
   console.log('ok  共享渠道卡片：批量开关、单次请求、重复点击保护和失败恢复')
 
   // The retained OFM anonymous lane still enumerates and streams without any
@@ -320,6 +677,7 @@ try {
     await stub.close()
   }
   }
+  }
 } finally {
   for (const cleanup of dispose.reverse()) await cleanup()
   globalThis.fetch = savedFetch
@@ -327,13 +685,305 @@ try {
   fs.rmSync(scratch, { recursive: true, force: true })
 }
 
+/**
+ * #850：上游「账号暂时无法使用相关服务」的临时风控停用。
+ *
+ * 验收口径（对齐 issue 提的四条）：
+ * 1. 200 + 流内错误帧的停用文案必须判成 `suspended`（2.8.9 落成 `client`，继续换号）；
+ * 2. `suspended` 与 `banned` 都不换号（换号会把同源账号一起打进风控）；
+ * 3. `suspended` 要落徽章，且恢复时刻取正文的「预计于 … (UTC+08:00) 恢复」，
+ *    不能退化成 1 小时兜底；
+ * 4. 判据是**共现**：缺主体/归因/后果的相似文案仍走旧的 `client` 行为。
+ */
+async function verifyLobsteraiSuspendedAccount() {
+  const errors = await import('../vendor/channel-pack/src/lobsterai-errors.ts')
+  const notice = '账号暂时无法使用相关服务，预计于 2026-11-18 11:08:21 (UTC+08:00) 恢复。'
+    + '请通过有道龙虾官方客户端或官网使用服务，勿通过第三方反向代理或插件转接、'
+    + '共享本账号的服务额度。再次出现异常使用可能导致永久停用。'
+
+  assert.equal(errors.classifyLobsteraiStreamError(notice), 'suspended', '#850 200+流内停用必须判 suspended')
+  assert.equal(errors.classifyLobsteraiError(200, notice), 'suspended', 'HTTP 200 走关键词分支也认得')
+  assert.equal(errors.classifyLobsteraiError(403, notice), 'suspended', '同一段文案换状态码也认得')
+  assert.equal(errors.classifyLobsteraiError(0, notice), 'suspended', '状态码未知（0）也认得')
+
+  assert.equal(errors.shouldRotateLobsteraiAccount('suspended'), false, '停用账号不再换号')
+  assert.equal(errors.shouldRotateLobsteraiAccount('banned'), false, '403 封号同样不换号')
+  assert.equal(errors.recordsLobsteraiRateLimit('suspended'), true, '解封时刻要落成徽章')
+  assert.equal(errors.recordsLobsteraiRateLimit('client'), false, '普通 client 不留徽章')
+
+  assert.equal(
+    errors.parseLobsteraiSuspendedResetAt(notice), 1794971301000,
+    '恢复时刻取正文（2026-11-18 11:08:21 UTC+08:00）',
+  )
+  // 抽不到时刻就返回 null 交给调用方兜底，绝不伪造一个时刻
+  assert.equal(errors.parseLobsteraiSuspendedResetAt('账号暂时无法使用相关服务，预计于稍后恢复'), null)
+
+  // 误判防护：缺任一层语义都不认，否则一次服务抖动就能让整个账号池停摆
+  for (const text of [
+    '服务暂时不可用，请稍后重试',
+    '该模型暂时无法使用相关服务',
+    '账号暂时无法使用相关服务，请稍后再试',
+    '不同账号共享本账号的服务额度时请谨慎',
+    '异常使用频率过高，请稍后再试',
+  ]) {
+    assert.equal(errors.classifyLobsteraiStreamError(text), 'client', `误判防护应保持 client: ${text}`)
+  }
+
+  // 既有分类不能被新判据挤掉
+  assert.equal(errors.classifyLobsteraiError(403, '账号存在异常行为，已被限制使用'), 'banned')
+  assert.equal(errors.classifyLobsteraiError(429, ''), 'soft-rate')
+  assert.equal(errors.classifyLobsteraiError(200, '免费额度已用完，请升级套餐'), 'hard-credit')
+  assert.equal(errors.shouldRotateLobsteraiAccount('hard-credit'), true, '额度耗尽仍应换号')
+  const { LobsteraiAdapter } = await import('../vendor/channel-pack/src/lobsterai-adapter.ts')
+  let requests = 0
+  const limits = []
+  const account = { id: 'first' }
+  const adapter = new LobsteraiAdapter({
+    resolveCredential: async () => ({ access_token: 'fixture' }),
+    resolveClientVersion: async () => '1.0',
+    refresh: () => assert.fail('unexpected refresh'),
+    accountPool: {
+      findAccountIdByCredential: async () => account.id,
+      findAccount: () => account,
+      getAvailableAccount: () => assert.fail('unexpected rotation to second account'),
+      updateModelRateLimit: async (...args) => {
+        limits.push(args)
+        if (args[3]) account.suspendedUntil = args[2]
+      },
+    },
+    fetchImpl: async () => {
+      requests++
+      const message = notice.replace('2026-11-18', '2099-11-18')
+      return new Response('data: ' + JSON.stringify({ error: { message } }) + '\n\n')
+    },
+  })
+  for (const model of ['deepseek-flash', 'another-model']) {
+    await assert.rejects(async () => {
+      for await (const chunk of adapter.stream({ model, messages: [] })) assert.fail(JSON.stringify(chunk))
+    }, { code: 'PERMISSION' })
+  }
+  assert.equal(requests, 1)
+  assert.deepEqual(limits, [['first', 'deepseek-flash', Date.parse('2099-11-18T11:08:21+08:00'), true]])
+  console.log('ok  lobsterai #850: 200+流内停用判 suspended、不换号、恢复时刻可解析，普通文案不误判')
+}
+
+/**
+ * #1280：LobsterAI 签到失败必须保留上游原因，而不是只报「活动槽位查询失败」。
+ *
+ * 真实现场：slot 端点返回 HTTP 403 + `{code:40302, message:"账号暂时无法使用
+ * 相关服务，预计于 … 恢复…", data:{accountAccess:{state:"TEMP_RESTRICTED"}}}`。
+ * 旧实现只保留 `null` → `{kind:'failed', code:-1, message:'活动槽位查询失败'}`。
+ */
+async function verifyLobsteraiClaimFailureDetail() {
+  const { claimLobsteraiDailyCheckin } = await import('../vendor/channel-pack/src/lobsterai-credits.ts')
+  const { LOBSTERAI } = await import('../vendor/channel-pack/src/lobsterai-product.ts')
+  const credential = { access_token: 'fixture-token', refresh_token: 'fixture-refresh' }
+  const notice = '账号暂时无法使用相关服务，预计于 2026-12-16 12:19:11 (UTC+08:00) 恢复。'
+    + '请通过有道龙虾官方客户端或官网使用服务，勿通过第三方反向代理或插件转接、'
+    + '共享本账号的服务额度。再次出现异常使用可能导致永久停用。'
+  const jsonResponse = (status, body) => new Response(JSON.stringify(body), {
+    status, headers: { 'content-type': 'application/json' },
+  })
+
+  // 1) 真实复现形态：slot 返回 HTTP 403 + code 40302 + 临时风控停用文案。
+  const restricted = await claimLobsteraiDailyCheckin(credential, LOBSTERAI, '2026.12.11', async () =>
+    jsonResponse(403, {
+      code: 40302,
+      message: notice,
+      data: { accountAccess: { state: 'TEMP_RESTRICTED', restrictedUntil: '2026-12-16T04:19:11.904Z' } },
+    }))
+  assert.equal(restricted.kind, 'failed')
+  assert.equal(restricted.code, 40302, '上游业务码要保留')
+  assert.match(restricted.message, /^活动槽位查询失败：/, '说明是哪一步失败')
+  assert.ok(restricted.message.includes(notice), '上游原文（含恢复时刻）完整保留')
+  assert.ok(!restricted.message.includes('凭据已失效'), '不能把 40302 误报成凭据失效')
+  assert.ok(restricted.message.includes('请勿连续重试'), '风控停用要提示不要连续重试')
+
+  assert.ok(restricted.message.includes('HTTP 403'), '最终展示仍须保留 HTTP 状态')
+
+  // 只有结构化的临时限制也要提示。时间仅用于展示，拒绝过期、超范围及非规范时间。
+  const resume = new Date(Date.now() + 24 * 3600_000).toISOString()
+  for (const until of [resume, new Date(Date.now() - 60_000).toISOString(),
+    new Date(Date.now() + 72 * 3600_000).toISOString(), '2026-02-31T03:12:00Z', 'tomorrow', 42, null]) {
+    const result = await claimLobsteraiDailyCheckin(credential, LOBSTERAI, 'fixture', async () =>
+      jsonResponse(403, { code: 40302, message: '活动拒绝',
+        data: { accountAccess: { state: 'TEMP_RESTRICTED', restrictedUntil: until } } }))
+    assert.equal(result.kind, 'failed')
+    assert.equal(result.code, 40302)
+    assert.match(result.message, /活动拒绝.*请勿连续重试/)
+    if (until === resume) assert.ok(result.message.includes(resume))
+    else assert.doesNotMatch(result.message, /预计于/)
+  }
+
+  // 即使业务码为 0，HTTP 失败也不能继续到下一步或显示领取成功。
+  const stages = [
+    { slotState: 'available', activity: { activityCode: 'daily', configRevision: 3 } },
+    { state: { claimedToday: false }, actions: ['check_in'] },
+    { result: { creditsGranted: 100 } },
+  ]
+  for (let stop = 0; stop < stages.length; stop++) {
+    let step = 0
+    const result = await claimLobsteraiDailyCheckin(credential, LOBSTERAI, 'fixture', async () => {
+      const rejected = step === stop
+      return jsonResponse(rejected ? 503 : 200, { code: 0, message: '服务暂不可用', data: stages[step++] })
+    })
+    assert.equal(step, stop + 1)
+    assert.equal(result.kind, 'failed')
+    assert.match(result.message, /服务暂不可用.*HTTP 503/)
+  }
+
+  // 2) 上下文查询失败也保留上游原因（slot 正常）。
+  let calls = 0
+  const contextFailed = await claimLobsteraiDailyCheckin(credential, LOBSTERAI, '2026.12.11', async () => {
+    calls++
+    if (calls === 1) {
+      return jsonResponse(200, {
+        code: 0,
+        data: { slotState: 'available', activity: { activityCode: 'daily', configRevision: 3 } },
+      })
+    }
+    return jsonResponse(200, { code: 50001, message: '活动上下文暂不可用', data: null })
+  })
+  assert.equal(contextFailed.kind, 'failed')
+  assert.equal(contextFailed.code, 50001)
+  assert.match(contextFailed.message, /^活动上下文查询失败：/)
+  assert.ok(contextFailed.message.includes('活动上下文暂不可用'))
+
+  // 3) 网络异常保留原始错误消息，不折成统一空话。
+  const networkFailed = await claimLobsteraiDailyCheckin(credential, LOBSTERAI, '2026.12.11', async () => {
+    throw new Error('fixture socket hang up')
+  })
+  assert.equal(networkFailed.kind, 'failed')
+  assert.ok(networkFailed.message.includes('fixture socket hang up'))
+
+  // 4) 成功路径不回归：slot → context → check_in。
+  const claimed = await claimLobsteraiDailyCheckin(credential, LOBSTERAI, '2026.12.11', async (url, init) => {
+    if (String(url).includes('/context')) {
+      return jsonResponse(200, { code: 0, data: { state: { claimedToday: false }, actions: ['check_in'] } })
+    }
+    if (init?.method === 'POST') {
+      return jsonResponse(200, { code: 0, data: { result: { creditsGranted: 100 } } })
+    }
+    return jsonResponse(200, {
+      code: 0,
+      data: { slotState: 'available', activity: { activityCode: 'daily', configRevision: 3 } },
+    })
+  })
+  assert.equal(claimed.kind, 'claimed')
+  assert.equal(claimed.credit, 100)
+
+  // 5) 403 非 JSON 不再武断写成「凭据已失效」。
+  const nonJson = await claimLobsteraiDailyCheckin(credential, LOBSTERAI, '2026.12.11', async () =>
+    new Response('<html>blocked</html>', { status: 403, headers: { 'content-type': 'text/html' } }))
+  assert.equal(nonJson.kind, 'failed')
+  assert.ok(!nonJson.message.includes('凭据已失效'), '403 非 JSON 不判成凭据失效')
+  assert.ok(nonJson.message.includes('HTTP 403'))
+
+  console.log('ok  #1280 lobsterai 签到失败保留上游状态/业务码/原文，40302 风控停用带恢复时刻与勿重试提示')
+}
+
+/**
+ * #1169：TRAE 对话端点使用 15 位数字设备号与 64 位 hex 机器码。
+ * 登录生成的 32 位 hex 会被拒，表现为 HTTP 200 + SSE `code 4011`（文案是限流）。
+ * 对话与模型列表请求改用签到同款的 uid 派生设备号。
+ */
+async function verifyTraeChatDeviceId() {
+  const trae = await import('../vendor/channel-pack/src/trae.ts')
+  const { TRAE } = await import('../vendor/channel-pack/src/trae-product.ts')
+  const credential = (uid, deviceId, machineId = '0123456789abcdef0123456789abcdef') => ({
+    access_token: 'fixture-token', refresh_token: 'fixture-refresh', uid,
+    machine_id: machineId, device_id: deviceId,
+  })
+  const chatId = (cred, stream = true) => trae.traeSOLOHeaders(cred, TRAE, stream)['X-Device-Id']
+  const loginId = trae.generateDeviceId()
+  assert.match(loginId, /^[0-9a-f]{32}$/, '登录生成的 device_id 是 32 位 hex')
+  const a = credential('7300000000000000001', loginId)
+  for (const stream of [true, false]) {
+    assert.match(chatId(a, stream), /^\d{15}$/, `#1169 ${stream ? '对话' : '模型列表'}请求不再发送 32 位 hex`)
+    assert.equal(chatId(a, stream), trae.traeCheckinHeaders(a, TRAE, a.uid)['X-Device-Id'], '对话与签到共用同一设备号')
+  }
+  assert.equal(chatId(credential(a.uid, trae.generateDeviceId())), chatId(a), '同一账号重新登录后设备号不变')
+  assert.notEqual(chatId(credential('7300000000000000002', loginId)), chatId(a), '不同账号的设备号不同')
+  assert.match(chatId(credential(a.uid, '')), /^\d{15}$/, '缺 device_id 时同样派生')
+  assert.equal(chatId(credential(a.uid, '012345678901234')), '012345678901234', '已是 15 位数字的设备号原样保留')
+  assert.match(chatId(credential(a.uid, '1234567890123456')), /^\d{15}$/, '16 位数字不在安全区，改用派生值')
+  assert.match(chatId(credential('', loginId)), /^\d{15}$/, '缺 uid 时仍从持久化身份派生合法设备号')
+  const machine = trae.traeChatMachineId(a)
+  for (const [deviceId, machineId] of [['', ''], ['1234567890123456', 'a'.repeat(32)], ['a'.repeat(32), 'legacy-machine'], ['9', undefined], [undefined, null]]) {
+    const old = credential(a.uid, deviceId, machineId)
+    const before = structuredClone(old)
+    for (const stream of [true, false]) {
+      const headers = trae.traeSOLOHeaders(old, TRAE, stream)
+      assert.match(headers['X-Device-Id'], /^\d{15}$/)
+      assert.match(headers['X-Machine-Id'], /^[0-9a-f]{64}$/)
+      assert.equal(headers['X-Device-Id'], chatId(a), '同一账号的不同旧设备号归一化为同一值')
+      assert.equal(headers['X-Machine-Id'], machine, '同一账号的不同旧机器码归一化为同一值')
+      assert.equal(trae.traeSOLOHeaders(old, TRAE, stream)['X-Machine-Id'], machine, '重复请求身份稳定')
+    }
+    assert.deepEqual(old, before, '签名不改写 ExchangeToken 和签到使用的原始身份')
+  }
+  assert.notEqual(trae.traeChatMachineId(credential('7300000000000000002', loginId)), machine, '机器码按账号隔离')
+  assert.equal(trae.traeChatMachineId({ ...a, access_token: 'renewed', refresh_token: 'renewed-refresh' }), machine, '轮换 token 不改变机器码')
+  assert.equal(trae.traeChatMachineId(credential(a.uid, '', 'A'.repeat(64))), 'a'.repeat(64), '已有 64 hex 只归一化大小写')
+  assert.match(trae.traeSOLOHeaders(a, TRAE, true, 1)['X-Machine-Id'], /^[0-9a-f]{64}$/, '显式机器码轮换仍满足 64 hex')
+  assert.equal(trae.traeUgHeaders(a, TRAE)['X-Device-Id'], loginId, '签到积分原始设备号不变')
+  assert.equal(trae.applyTraeRefresh(a, { accessToken: 'renewed', refreshToken: 'renewed-refresh', tokenExpireAt: 0, tokenExpireDuration: 60 }).machine_id, a.machine_id, '续期仍保留原始机器码')
+  const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--source', '--trae-identity-child'], { encoding: 'utf8', timeout: 15000, windowsHide: true })
+  assert.equal(child.status, 0, child.stderr)
+  assert.deepEqual(JSON.parse(child.stdout), [chatId(a), machine], '跨进程恢复后设备号与机器码稳定')
+  console.log('ok  #1169/#1178/#1182 trae: chat/models 发送稳定 15 位设备号与 64 hex 机器码，空值归一化、账号隔离及原始身份保留')
+}
+
+/**
+ * #1296：TRAe 的 tools.parameters 只序列化 object，标量原样发出被上游 4001。
+ *
+ * Trae 要求 parameters 是 string：object/array 都要 JSON 化，数组作为 schema
+ * 本身无意义（宁可丢工具也不发一个"合法 JSON 但错误语义"的 schema），
+ * 非数组 tools 直接删除。content 的不变量（数组 of blocks）在这里显式化。
+ */
+async function verifyTraeRequestShape() {
+  const { transformToSOLOBody } = await import('../vendor/channel-pack/src/trae.ts')
+  const tool = parameters => ({ tools: [{ type: 'function', function: { name: 'read', parameters } }] })
+  const params = value => transformToSOLOBody(tool(value)).tools?.[0]?.function?.parameters
+  assert.equal(params({ type: 'object', properties: {} }), '{"type":"object","properties":{}}', 'object 序列化')
+  assert.equal(transformToSOLOBody({ ...tool([]), tool_choice: 'required' }).tool_choice, undefined)
+  assert.equal(transformToSOLOBody({ tools: [{ function: null }] }).tools, undefined)
+  const mixed = [...tool([]).tools, { type: 'function', function: { name: 'write', parameters: {} } }]
+  assert.equal(transformToSOLOBody({ tools: mixed, tool_choice: 'read' }).tool_choice, undefined)
+  assert.equal(transformToSOLOBody({ tools: mixed, tool_choice: 'write' }).tool_choice, 'write')
+  assert.equal(params(5), '5', '标量数字必须序列化，不能原样发')
+  assert.equal(params(true), 'true', '标量布尔必须序列化')
+  assert.equal(params('{"a":1}'), '{"a":1}', '已是字符串则不动')
+  assert.equal(params(null), null, 'null 保持（Go 零值可接受）')
+  assert.equal(params(undefined), undefined, '缺省保持')
+  assert.equal(transformToSOLOBody(tool([{ type: 'object' }])).tools, undefined, '数组 schema 丢弃工具，而不是发出去')
+  assert.equal(transformToSOLOBody({ tools: 'not-an-array' }).tools, undefined, '非数组 tools 删除')
+  assert.equal(transformToSOLOBody({ tools: [{ type: 'function' }, { type: 'function', function: { name: 'x', parameters: {} } }] }).tools.length, 1, '无 function 的工具丢弃')
+  // content 不变量：数组 of blocks，字符串块显式成 {type:'text'}
+  const content = transformToSOLOBody({ messages: [
+    { role: 'user', content: 'hi' },
+    { role: 'user', content: ['hi', { type: 'text', text: 'there' }] },
+    { role: 'user', content: { type: 'text', text: 'obj' } },
+  ] }).messages.map(m => m.content)
+  assert.deepEqual(content[0], [{ type: 'text', text: 'hi' }])
+  assert.deepEqual(content[1], [{ type: 'text', text: 'hi' }, { type: 'text', text: 'there' }])
+  assert.deepEqual(content[2], [{ type: 'text', text: 'obj' }])
+  console.log('ok  #1296 trae: parameters 标量也序列化、数组 schema 丢工具、非数组 tools 删除、content 恒为块数组')
+}
+
 async function verifySourceRegressions({ ctx, adapters, call, creds }) {
+  const { verifyLegacyQueueAdmission } = await import('./channel-queue-admission-test.mjs')
+  await verifyLegacyQueueAdmission()
   const { verifyChannelQueueRotation } = await import('./channel-queue-rotation-test.mjs')
   await verifyChannelQueueRotation()
   const { verifyChannelPrFixes } = await import('./channel-pr-fixes-test.mjs')
   await verifyChannelPrFixes()
   await verifyLoopResumeEvents()
   await verifyGatewayToolCallFrames()
+  await verifyLobsteraiSuspendedAccount()
+  await verifyLobsteraiClaimFailureDetail()
+  await verifyTraeChatDeviceId()
+  await verifyTraeRequestShape()
 
   // ── #681：探测分派表、候选链与耗时回传 ─────────────────────────────────
   //
@@ -396,6 +1046,46 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
     }
     console.log('ok  #681 probe: loomy has an adapter, the chain skips dead models, latency is reported')
   }
+
+  // ── #1159：探测分派表漏掉 minimax / raccoon ─────────────────────────────
+  //
+  // 两者都会写 `modelRateLimits`（grep 'updateModelRateLimit(' 可证），落 else 时
+  // 「测试」必然抛 `Unsupported probe adapter: <provider>`，「重测」也永远清不掉
+  // 标记。这是 #681 注释里记录的同型第 5 次。
+  {
+    const probe = await import('../vendor/channel-pack/src/account-probe.ts')
+    // Minimax speaks the Anthropic Messages wire, Raccoon the OpenAI chat one;
+    // each needs one well-formed content block to count as an answer.
+    const probeSse = (provider, text) => new Response(provider === 'minimax'
+      ? [
+        { type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', content: [], model: 'fixture', stop_reason: null } },
+        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+        { type: 'content_block_stop', index: 0 },
+        { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 1, output_tokens: 1 } },
+        { type: 'message_stop' },
+      ].map(row => `event: ${row.type}\ndata: ${JSON.stringify(row)}\n\n`).join('')
+      : `data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`)
+    for (const [provider, modelId] of [['minimax', 'fixture-minimax-model'], ['raccoon', 'fixture-raccoon-model']]) {
+      const id = `probe-${provider}-fixture`, ref = `PROBE_${provider.toUpperCase()}_FIXTURE`
+      creds.set(ref, { value: JSON.stringify({ access_token: 'probe-token', refresh_token: 'probe-refresh' }) })
+      await ctx.accountPool.addAccount({ id, provider, nickname: 'Probe fixture', credentialRef: ref, enabled: true, refreshable: false, createdAt: 1 })
+      const savedAudit = auditFetch
+      let reached = 0
+      try {
+        auditFetch = async () => { reached++; return probeSse(provider, '收到') }
+        const result = await probe.testAccount(ctx.accountPool, id, modelId, { timeoutMs: 1000 })
+        assert.equal(result.ok, true, `${provider} probe must reach its adapter: ${result.message ?? ''}`)
+        assert.equal(reached, 1, `${provider} sent exactly one probe request`)
+        assert.equal(/Unsupported probe adapter/.test(result.message ?? ''), false, `${provider} has an adapter branch`)
+      } finally {
+        auditFetch = savedAudit
+        await ctx.accountPool.removeAccount(id)
+        creds.delete(ref)
+      }
+    }
+    console.log('ok  #1159 probe: minimax and raccoon reach their adapters instead of falling through to Unsupported')
+  }
   // 目录 `efforts` 的键序不是强度序（`dfmodel` 实测是 high/max/low），
   // 官方客户端还会按强度稳定排序；这条回归保证下发给 DSH 的档位序也是强度序。
   {
@@ -408,6 +1098,32 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
     const { QoderAdapter } = await import('../vendor/channel-pack/src/qoder-adapter.ts')
     const { QoderEncryptedInfer } = await import('../vendor/channel-pack/src/qoder-wasm.ts')
     const { QODER_CN } = await import('../vendor/channel-pack/src/qoder-product.ts')
+    // Exercise ownership after WASM has returned a result, including a failed read.
+    const released = []
+    const readError = new Error('fixture header read failed')
+    const resultPointer = 42
+    const glue = {
+      withStrings: () => resultPointer,
+      exports: {
+        requestresult_headers: () => { throw readError },
+        __wbg_requestresult_free: ptr => released.push(ptr),
+      },
+    }
+    const metadata = { client_type: 'test', business_product: 'test', business_type: 'test', scene: 'test' }
+    const ask = { modelKey: 'fixture', userText: 'offline' }
+    const failingClient = new QoderEncryptedInfer(glue, 1, metadata, 'localhost')
+    assert.throws(() => failingClient.prepareInfer(ask), error => error === readError)
+    assert.deepEqual(released, [resultPointer])
+
+    const offlineClient = await QoderEncryptedInfer.create({
+      user: { uid: 'fixture', securityOauthToken: 'fixture' }, machineId: 'fixture', metadata, host: 'localhost',
+    })
+    try {
+      for (let round = 0; round < 3; round++) assert.ok(offlineClient.prepareInfer(ask).body.length > 0)
+    } finally {
+      offlineClient.dispose()
+    }
+    console.log('ok  qoder WASM results are released on read failure and repeated local requests succeed')
     const originalCreate = QoderEncryptedInfer.create
     const originalEnvTimeout = process.env.DSH_QODER_QUEUE_TIMEOUT_MS
     const credential = token => ({
@@ -426,7 +1142,7 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
     }
 
     // 模拟不同账号的请求签名输入，专注验证重试状态机；不访问 Qoder 或消耗真实额度。
-    QoderEncryptedInfer.create = async () => ({ prepareInfer: () => ({ url: 'fixture:', headers: {}, body: '{}' }) })
+    QoderEncryptedInfer.create = async () => ({ dispose() {}, prepareInfer: () => ({ url: 'fixture:', headers: {}, body: '{}' }) })
     const run = async ({
       kind, candidates = ['b'], responseForAttempt, abortOnSleep = false,
       addCandidateAfterLookup = false, product, queueTimeoutMs, allowRefresh = false,
@@ -436,6 +1152,7 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
       const marked = []
       const switched = []
       const rotationFailures = []
+      const queueStates = []
       const providers = []
       const slept = []
       const refreshed = []
@@ -465,6 +1182,7 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
         queueAccountIdForCredential: async current => current.access_token === 'token-a' ? 'a' : undefined,
         onQueueAccountSwitch: () => switched.push('queue-switch'),
         onQueueRotationFailure: () => rotationFailures.push('no-alternative'),
+        onQueueWait: state => queueStates.push(state),
         now: () => nowMs,
         product,
         accountPool: {
@@ -494,6 +1212,7 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
       }
       // 把 token 写进测试请求，便于断言每次发送实际使用了哪个账号。
       QoderEncryptedInfer.create = async ({ user }) => ({
+        dispose() {},
         prepareInfer: () => ({ url: 'fixture:', headers: {}, body: user.securityOauthToken }),
       })
       let error
@@ -506,10 +1225,30 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
         if (priorTimeout === undefined) delete process.env.DSH_QODER_QUEUE_TIMEOUT_MS
         else process.env.DSH_QODER_QUEUE_TIMEOUT_MS = priorTimeout
       }
-      return { sent, lookupSets, providers, marked, switched, rotationFailures, slept, chunks, error, kind, refreshed }
+      return { sent, lookupSets, providers, marked, switched, rotationFailures, slept, chunks, error, kind, refreshed, queueStates }
     }
 
     try {
+      for (const transport of ['http', 'sse']) {
+        for (const useHeader of [false, true]) {
+          const delayed = await run({
+            kind: `retry-after-${transport}-${useHeader}`, candidates: [],
+            responseForAttempt: attempt => {
+              if (attempt > 1) return answerSse('waited-60s')
+              const body = { code: '10605', message: JSON.stringify({ isQueued: true, ...(useHeader ? {} : { retryAfterSeconds: 60 }) }) }
+              return new Response(transport === 'http' ? JSON.stringify(body) : envelope(body), {
+                status: transport === 'http' ? 403 : 200,
+                headers: useHeader ? { 'retry-after': '60' } : {},
+              })
+            },
+          })
+          assert.equal(delayed.error, undefined)
+          assert.deepEqual(delayed.slept, [60_000])
+          assert.equal(delayed.queueStates[0].retryAfterMs, 60_000)
+          assert.equal(delayed.sent.length, 2)
+          assert.deepEqual(delayed.marked, [])
+        }
+      }
       for (const product of [undefined, QODER_CN]) {
         for (const expiredB of [false, true]) {
           const creds = new Map(['a', 'b'].map(id => [id, {
@@ -540,7 +1279,7 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
             sent.push([options.model, request.body])
             return request.body.endsWith('-new') ? answerSse('bound-ok') : Response.json({ code: 105, message: 'expired' }, { status: 401 })
           }
-          QoderEncryptedInfer.create = async ({ user }) => ({ prepareInfer: () => ({ url: 'fixture:', headers: {}, body: user.securityOauthToken }) })
+          QoderEncryptedInfer.create = async ({ user }) => ({ dispose() {}, prepareInfer: () => ({ url: 'fixture:', headers: {}, body: user.securityOauthToken }) })
           await Promise.all(['a', 'b'].map(id => collect(adapter.stream({ ...qoderOptions, model: `fixture-${id}` }))))
           assert.deepEqual(sent.filter(([model]) => model === 'fixture-a').map(([, token]) => token), ['token-a', 'token-a-new'])
           assert.deepEqual(sent.filter(([model]) => model === 'fixture-b').map(([, token]) => token), expiredB ? ['token-b-new'] : ['token-b', 'token-b-new'])
@@ -867,14 +1606,28 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
     const cutArgs = await collect(consume(response(frame({ tool_calls: [
       { index: 0, id: 'call-1', function: { name: 'read', arguments: '{"pattern": "un' } },
     ] }, 'tool_calls'))))
-    assert.equal(cutArgs.at(-1).reason.kind, 'max-tokens', `${provider}: an unclosed string is still a cut`)
+    assert.equal(cutArgs.at(-1).reason.kind, provider === 'trae' ? 'error' : 'max-tokens', `${provider}: a completed malformed tool is not a token limit`)
+    if (provider === 'trae') assert.equal(cutArgs.at(-1).reason.failure.code, 'TOOL_ARGUMENTS_INVALID')
     // A negative depth is the lost-prefix fragment (`"path.txt"}` — both
     // quotes present, the opening `{` lost) — still a cut, it belongs on the
     // proven retry path.
     const lostPrefix = await collect(consume(response(frame({ tool_calls: [
       { index: 0, id: 'call-1', function: { name: 'read', arguments: '"some/path.txt"}' } },
     ] }, 'tool_calls'))))
-    assert.equal(lostPrefix.at(-1).reason.kind, 'max-tokens', `${provider}: a lost-prefix fragment is still a cut`)
+    assert.equal(lostPrefix.at(-1).reason.kind, provider === 'trae' ? 'error' : 'max-tokens', `${provider}: completed malformed arguments retain their real cause`)
+    if (provider === 'trae') {
+      for (const args of ['{"workflow":{"node":1}', '{"workflow":{}</workflow><\uff5c\uff5cDSML\uff5c\uff5c parameter name="inputs">{}']) {
+        const make = finish => response(frame({ tool_calls: [{ index: 0, id: 'bad', function: { name: 'run', arguments: args } }] }, finish))
+        const malformed = await collect(consume(make('tool_calls')))
+        assert.equal(malformed.at(-1).reason.failure?.code, 'TOOL_ARGUMENTS_INVALID', '#745: a completed brace/markup error has its own failure')
+        assert.equal((await collect(consume(make('length')))).at(-1).reason.kind, 'max-tokens', '#745: explicit provider length remains authoritative')
+        assert.equal(assemble(malformed).find(block => block.type === 'tool-call')?.arguments, args, '#745: diagnostics never rewrite tool arguments')
+      }
+      const literalTags = '{"prompt":"keep <workflow> and <DSML> as literal text"}'
+      const legal = await collect(consume(response(frame({ tool_calls: [{ index: 0, id: 'legal', function: { name: 'run', arguments: literalTags } }] }, 'tool_calls'))))
+      assert.equal(legal.at(-1).reason.kind, 'tool-calls')
+      assert.equal(assemble(legal).find(block => block.type === 'tool-call')?.arguments, literalTags)
+    }
     const callDelta = { tool_calls: [{ index: 0, id: 'call-1', function: { name: 'read', arguments: '{}' } }] }
     for (const rows of [
       [frame({ content: ' \n', ...callDelta }, 'tool_calls')],
@@ -890,6 +1643,234 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
     assert.equal(thinkingBlocks.some(block => block.type === 'text' && block.text.trim() === ''), false)
     const splitProse = await collect(consume(response(frame({ content: ' \n' }, null), frame({ content: 'answer' }))))
     assert.equal(assemble(splitProse).find(block => block.type === 'text').text, ' \nanswer')
+    if (provider === 'trae') {
+      // #1309: use the actual DSH stream invariant, assembler and default retry policy.
+      // A nonempty reasoning block is not a visible answer. Do not replay its request.
+      const target = { ...options, model: 'deepseek-v4.1-flash-1214' }
+      const targetStream = (body, overrides = {}) => validate(adapters.get('trae').consumeSse(body, { ...target, ...overrides }))
+      const thought = { reasoning_content: 'Thinking about the question.' }
+      let attempts = 0
+      let result
+      do {
+        attempts++
+        result = await collect(targetStream(response(frame(thought, null), frame({ content: '  ' }))))
+      } while (attempts < 2 && result.at(-1).reason.kind === 'error'
+        && hostRetryPolicy.retryableCodes.includes(result.at(-1).reason.failure.code))
+      assert.equal(attempts, 1, 'reasoning-only stop must not trigger a second model request by default')
+      const end = result.at(-1).reason
+      assert.equal(end.kind, 'error', '#1309: do not present reasoning alone as a completed final answer')
+      assert.equal(end.failure.code, 'TRAE_REASONING_ONLY')
+      assert.match(end.failure.message, /正文/)
+      assert.deepEqual(assemble(result).map(b => b.type), ['reasoning'])
+      // A real SSE delimiter makes a data-less done unambiguous; an EOF-created
+      // delimiter only proves completion when the data is a complete JSON object.
+      const reasoningFrame = 'event: output\ndata: {"reasoning_content":"Thinking about the question."}\n\n'
+      for (const done of ['event: done\n\n', 'event: done\ndata: {}\n\n', 'event: done\ndata: {}']) {
+        const chunks = await collect(targetStream(new Response(reasoningFrame + done)))
+        assert.equal(chunks.at(-1).reason.failure?.code, 'TRAE_REASONING_ONLY', JSON.stringify(done))
+        assert.equal(hostRetryPolicy.retryableCodes.includes(chunks.at(-1).reason.failure.code), false)
+        assert.deepEqual(assemble(chunks).map(b => b.type), ['reasoning'])
+      }
+      const terminal = async (output, done) => (
+        await collect(targetStream(new Response(output + done)))
+      ).at(-1).reason
+      for (const data of ['{broken', 'null', '[]', 'true', '{"finish_reason":null}', '{"finish_reason":"unexpected"}']) {
+        const reason = await terminal(reasoningFrame, 'event: done\ndata: ' + data + '\n\n')
+        assert.equal(reason.kind, 'stop', 'unrecognized framed done keeps the existing general classification: ' + data)
+      }
+      for (const body of ['', 'event: done', 'event: done\ndata: {', 'event: done\ndata: null']) {
+        assert.equal((await terminal(reasoningFrame, body)).kind, 'max-tokens', 'undelimited or malformed EOF is not a completed reply')
+      }
+      assert.equal((await terminal('event: output\ndata: {"response":"answer"}\n\n', 'event: done\n\n')).kind, 'stop')
+      const reasonlessTool = await collect(targetStream(new Response(reasoningFrame
+        + 'event: output\ndata: {"tool_calls":[{"index":0,"id":"fixture","function":{"name":"read","arguments":"{}"}}]}\n\n'
+        + 'event: done\n\n')))
+      assert.equal(reasonlessTool.at(-1).reason.kind, 'max-tokens', 'the existing reason-less tool classification remains')
+      assert.ok(reasonlessTool.some(c => c.type === 'block-end' && c.block.type === 'tool-call' && c.block.name === 'read'))
+      assert.equal(assemble(reasonlessTool).some(b => b.type === 'tool-call'), false, 'host must not execute a length-marked tool')
+      const lastReason = async (...frames) => (await collect(targetStream(response(...frames)))).at(-1).reason
+      assert.equal((await lastReason(frame(thought, null), frame({ content: 'answer' }))).kind, 'stop')
+      assert.equal((await lastReason(frame(thought, null), frame(callDelta, 'tool_calls'))).kind, 'tool-calls')
+      assert.equal((await lastReason(frame(thought, 'length'))).kind, 'max-tokens')
+      assert.equal((await lastReason(frame({ content: ' ' }))).failure.code, 'EMPTY_RESPONSE')
+      assert.equal(thinking.at(-1).reason.kind, 'stop', 'other TRAE model IDs retain existing behavior')
+      const controller = new AbortController()
+      await assert.rejects(async () => {
+        for await (const row of targetStream(response(frame(thought)), { signal: controller.signal })) {
+          if (row.type === 'block-end') controller.abort()
+        }
+      }, { name: 'AbortError' })
+      await assert.rejects(collect(targetStream(new Response(
+        'event: error\ndata: {"code":1005,"message":"permission denied"}\n\n',
+      ))), { code: 'PERMISSION_DENIED' })
+      console.log('ok  #1309: host-facing reasoning-only termination, with or without a reason, no default replay, and unchanged neighboring outcomes')
+
+      // Issue #910: the upstream can close the body after a text event without
+      // ever sending `event: done`. That is a cut, not a normal answer.
+      const eofNoDone = await collect(consume(new Response(
+        'event: output\ndata: {"response":"partial answer"}\n\n',
+      )))
+      assert.equal(eofNoDone.at(-1).reason.kind, 'max-tokens', 'trae: EOF without done is a cut')
+      assert.ok(eofNoDone.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'partial answer'), 'trae: a cut keeps its text block')
+      // A real `event: done` still proves completion.
+      const eofDone = await collect(consume(new Response(
+        'event: output\ndata: {"response":"partial answer"}\n\n'
+        + 'event: done\ndata: {"finish_reason":"stop"}\n\n',
+      )))
+      assert.equal(eofDone.at(-1).reason.kind, 'stop', 'trae: done remains a normal stop')
+      // A complete JSON `done` without its trailing blank line is still a
+      // normal completion; the EOF path only rejects incomplete done data.
+      const residualDoneStop = await collect(consume(new Response(
+        'event: output\ndata: {"response":"complete answer"}\n\n'
+        + 'event: done\ndata: {"finish_reason":"stop"}',
+      )))
+      assert.equal(residualDoneStop.at(-1).reason.kind, 'stop', 'trae: a complete residual done remains stop')
+      assert.ok(residualDoneStop.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'complete answer'), 'trae: a complete residual done keeps the text')
+      // A bare `done` separated by a real blank line keeps its old semantics.
+      const bareDone = await collect(consume(new Response(
+        'event: output\ndata: {"response":"bare done answer"}\n\n'
+        + 'event: done\n\n',
+      )))
+      assert.equal(bareDone.at(-1).reason.kind, 'stop', 'trae: a blank-line separated bare done remains stop')
+      // The last event may arrive without its trailing blank line; it must still
+      // be parsed and dispatched instead of being dropped with the buffer.
+      const residualText = await collect(consume(new Response(
+        'event: output\ndata: {"response":"hello "}\n\n'
+        + 'event: output\ndata: {"response":"tail"}',
+      )))
+      assert.equal(assemble(residualText).find(block => block.type === 'text')?.text, 'hello tail',
+        'trae: a final event without a blank line is kept')
+      assert.equal(residualText.at(-1).reason.kind, 'max-tokens', 'trae: the residual text event still ends in a cut')
+      // A `done` whose JSON is cut mid-object must not prove completion.
+      const halfDone = await collect(consume(new Response(
+        'event: output\ndata: {"response":"cut before done json"}\n\n'
+        + 'event: done\ndata: {"finish_reason":"st',
+      )))
+      assert.equal(halfDone.at(-1).reason.kind, 'max-tokens', 'trae: a half done JSON is a cut')
+      assert.ok(halfDone.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'cut before done json'), 'trae: a half done JSON keeps the text')
+      // A bare `done` without a real blank line and without data cannot prove
+      // completion either; only the normal blank-line path accepts it.
+      const eofBareDone = await collect(consume(new Response(
+        'event: output\ndata: {"response":"cut before bare done"}\n\n'
+        + 'event: done',
+      )))
+      assert.equal(eofBareDone.at(-1).reason.kind, 'max-tokens', 'trae: an EOF bare done without data is a cut')
+      assert.ok(eofBareDone.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'cut before bare done'), 'trae: an EOF bare done keeps the text')
+      // `null` is parseable JSON but is not an object. The tail check must run
+      // before the shared parser, which would throw while reading its fields.
+      const nullDone = await collect(consume(new Response(
+        'event: output\ndata: {"response":"cut before null done"}\n\n'
+        + 'event: done\ndata: null',
+      )))
+      assert.equal(nullDone.at(-1).reason.kind, 'max-tokens', 'trae: a null done data is a cut')
+      assert.ok(nullDone.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'cut before null done'), 'trae: a null done keeps the text')
+      // With no content block, the same invalid tail done remains an empty
+      // response rather than a crash or a max-tokens cut.
+      const metadataNullDone = await collect(consume(new Response(
+        'event: metadata\ndata: {"conversation_id":"fixture"}\n\n'
+        + 'event: done\ndata: null',
+      )))
+      assert.equal(metadataNullDone.at(-1).reason.kind, 'error', 'trae: metadata plus a null done is an empty response')
+      assert.equal(metadataNullDone.at(-1).reason.failure.code, 'EMPTY_RESPONSE')
+      // The shared parser must ignore a null payload instead of dereferencing
+      // it. An EOF-tail output after text keeps the text and reports the cut.
+      const nullOutputTail = await collect(consume(new Response(
+        'event: output\ndata: {"response":"before null output"}\n\n'
+        + 'event: output\ndata: null',
+      )))
+      assert.equal(nullOutputTail.at(-1).reason.kind, 'max-tokens', 'trae: a null output tail is a cut')
+      assert.ok(nullOutputTail.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'before null output'), 'trae: a null output tail keeps the text')
+      // No prior content: the same null output stays an empty response.
+      const nullOutputOnly = await collect(consume(new Response(
+        'event: output\ndata: null',
+      )))
+      assert.equal(nullOutputOnly.at(-1).reason.kind, 'error', 'trae: a lone null output is an empty response')
+      assert.equal(nullOutputOnly.at(-1).reason.failure.code, 'EMPTY_RESPONSE')
+      // A null error payload is ignored by the shared parser and leaves the
+      // existing empty-response semantics intact.
+      const nullError = await collect(consume(new Response(
+        'event: error\ndata: null',
+      )))
+      assert.equal(nullError.at(-1).reason.kind, 'error', 'trae: a null error payload is not thrown')
+      assert.equal(nullError.at(-1).reason.failure.code, 'EMPTY_RESPONSE')
+      // A real blank line means the normal (non-EOF) path; it must use the
+      // same guard and finish normally.
+      const nullOutputFramed = await collect(consume(new Response(
+        'event: output\ndata: {"response":"before framed null"}\n\n'
+        + 'event: output\ndata: null\n\n'
+        + 'event: done\ndata: {"finish_reason":"stop"}\n\n',
+      )))
+      assert.equal(nullOutputFramed.at(-1).reason.kind, 'stop', 'trae: a framed null output does not throw')
+      assert.ok(nullOutputFramed.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'before framed null'), 'trae: a framed null output keeps the text')
+      // A null entry inside tool_calls must not abort the stream. An EOF tail
+      // with only that entry is still a cut and keeps the earlier text.
+      const nullToolTail = await collect(consume(new Response(
+        'event: output\ndata: {"response":"before null tool"}\n\n'
+        + 'event: output\ndata: {"tool_calls":[null]}',
+      )))
+      assert.equal(nullToolTail.at(-1).reason.kind, 'max-tokens', 'trae: a null tool entry in the EOF tail is a cut')
+      assert.ok(nullToolTail.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'before null tool'), 'trae: a null tool tail keeps the text')
+      assert.equal(nullToolTail.some(row => row.type === 'block-end' && row.block.type === 'tool-call'), false)
+      // The valid sibling in the same frame must survive the null entry.
+      const mixedTool = { index: 4, id: 'audit_call', function: { name: 'inspect', arguments: '{"query":"\u96ea"}' } }
+      const mixedToolTail = await collect(consume(new Response(
+        'event: output\ndata: {"response":"before mixed tools"}\n\n'
+        + 'event: output\ndata: ' + JSON.stringify({ tool_calls: [null, mixedTool] }),
+      )))
+      assert.equal(mixedToolTail.at(-1).reason.kind, 'max-tokens', 'trae: a mixed null/valid tool tail is a cut')
+      assert.ok(mixedToolTail.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'before mixed tools'), 'trae: mixed tool tail keeps the text')
+      const mixedToolBlocks = mixedToolTail.filter(row => row.type === 'block-end' && row.block.type === 'tool-call')
+        .map(row => row.block)
+      assert.equal(mixedToolBlocks.length, 1, 'trae: the valid tool survives a null sibling')
+      assert.deepEqual({ id: mixedToolBlocks[0].id, name: mixedToolBlocks[0].name, arguments: mixedToolBlocks[0].arguments },
+        { id: 'audit_call', name: 'inspect', arguments: '{"query":"\u96ea"}' })
+      // A normally separated null-only tool frame must also be harmless.
+      const framedNullTool = await collect(consume(new Response(
+        'event: output\ndata: {"response":"before framed null tool"}\n\n'
+        + 'event: output\ndata: {"tool_calls":[null]}\n\n'
+        + 'event: done\ndata: {"finish_reason":"stop"}\n\n',
+      )))
+      assert.equal(framedNullTool.at(-1).reason.kind, 'stop', 'trae: a framed null tool entry does not throw')
+      assert.ok(framedNullTool.some(row => row.type === 'block-end'
+        && row.block.type === 'text' && row.block.text === 'before framed null tool'), 'trae: framed null tool keeps the text')
+      assert.equal(framedNullTool.some(row => row.type === 'block-end' && row.block.type === 'tool-call'), false)
+      // The residual event can be split across reads, including a multi-byte
+      // character; the decoder must not lose or corrupt it at EOF.
+      const splitBytes = new TextEncoder().encode('event: output\ndata: {"response":"\u5206\u7247"}')
+      const splitAt = splitBytes.length - 3
+      const splitTail = await collect(consume(new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(splitBytes.slice(0, splitAt))
+          controller.enqueue(splitBytes.slice(splitAt))
+          controller.close()
+        },
+      }))))
+      assert.equal(assemble(splitTail).find(block => block.type === 'text')?.text, '\u5206\u7247',
+        'trae: a split residual event is decoded whole')
+      assert.equal(splitTail.at(-1).reason.kind, 'max-tokens', 'trae: a split residual event still reports the cut')
+      // A residual `done` must be parsed too: without it the tool call below
+      // would be reported as max-tokens (no finish reason) instead of tool-calls.
+      const residualDone = await collect(consume(new Response(
+        'event: output\ndata: {"tool_calls":[{"index":0,"id":"call_1","function":{"name":"read","arguments":"{}"}}]}\n\n'
+        + 'event: done\ndata: {"finish_reason":"tool_calls"}',
+      )))
+      assert.equal(residualDone.at(-1).reason.kind, 'tool-calls', 'trae: a residual done sets the finish reason')
+      // Only metadata (no content block) is still an empty response, not a cut.
+      const metadataOnly = await collect(consume(new Response(
+        'event: metadata\ndata: {"conversation_id":"fixture"}\n\n',
+      )))
+      assert.equal(metadataOnly.at(-1).reason.kind, 'error', 'trae: metadata-only EOF is not a cut')
+      assert.equal(metadataOnly.at(-1).reason.failure.code, 'EMPTY_RESPONSE')
+    }
     console.log(`ok  source ${provider}: real host invariant/assembler, whitespace stop/tools/reasoning and preserved prose`)
   }
 
@@ -981,6 +1962,18 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
         return true
       })
     }
+    await ctx.accountPool.clearModelRateLimits('audit-raccoon-a')
+    await ctx.accountPool.clearModelRateLimits('audit-raccoon-b')
+    const shortCooldown = Date.now() + 20_000
+    await ctx.accountPool.updateModelRateLimit('audit-raccoon-a', options.model, shortCooldown)
+    await ctx.accountPool.updateModelRateLimit('audit-raccoon-b', options.model, shortCooldown)
+    await assert.rejects(collect(adapters.get('raccoon').stream({ ...options, provider: 'raccoon' })), error => {
+      assert.equal(error.code, 'RATE_LIMIT', 'a short cooldown stays retryable')
+      assert.equal(error.failure?.status, 429)
+      assert.ok(error.failure?.providerRetryAfterMs > 0 && error.failure.providerRetryAfterMs <= 20_000)
+      assert.match(error.message, /短时限流/)
+      return true
+    })
     await ctx.accountPool.clearModelRateLimits('audit-raccoon-b')
     const refreshes = [], sends = []
     auditFetch = async (input, init) => {
@@ -1038,6 +2031,190 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
     globalThis.fetch = originalFetch
     await ctx.accountPool.setPermanentLocked('loomy', false)
     for (const { accountId, ref } of added) { await ctx.accountPool.removeAccount(accountId); creds.delete(ref) }
+  }
+
+  // ── #752：探测遇到上游 5xx / 非 JSON 时不能把整轮判成 UNKNOWN ─────────
+  //
+  // 真实缺陷：`probeCredential` 把 502 HTML 抛成普通 Error，`refresh()` 原样
+  // 上抛，adapter 的 stream 在「取凭据」阶段就失败 —— 宿主归类 UNKNOWN 且不重试。
+  // 同一时段的 chat 502 本来会按 SERVER 重试 5 次。这里锁死三条：
+  //   1. 探测 502 HTML 重试 3 次后，聊天仍会真的发出，并按 chat 自己的路径失败；
+  //   2. 200 + 100002 仍是 RefreshTokenExpiredError（不重试、不降级）；
+  //   3. 第一次 502、第二次 200 能重试成功。
+  {
+    const defaultRef = 'LOOMY_ACCESS_TOKEN'
+    const savedDefault = creds.get(defaultRef)
+    const savedAudit = auditFetch
+    const probeFixture = (ref, token) => {
+      creds.set(ref, { value: JSON.stringify({
+        access_token: token, userid: '123456789012345678', phone: '13800138000',
+        expires_at: String(Date.now() - 1000),
+      }) })
+    }
+    try {
+      assert.equal(ctx.accountPool.listAccountsByProvider('loomy').length, 0,
+        '#752 fixture uses the default Loomy credential, so no pool account may divert selection')
+
+      // 1. 502 HTML：3 次探测都失败后，本轮必须继续走到 chat。
+      probeFixture(defaultRef, 'probe-502-token')
+      let probeCalls = 0, chatCalls = 0
+      auditFetch = async (input, init) => {
+        const url = String(input)
+        if (url.includes('/points/records')) {
+          probeCalls++
+          return new Response('<html><body>502 Bad Gateway</body></html>', {
+            status: 502, headers: { 'content-type': 'text/html' },
+          })
+        }
+        if (url.endsWith('/models')) return Response.json({ code: '000000', data: [] })
+        if (url.endsWith('/chat/completions')) {
+          chatCalls++
+          assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer probe-502-token',
+            'the chat keeps using the existing credential instead of inventing a renewed one')
+          return new Response('upstream chat unavailable', { status: 502 })
+        }
+        throw new Error(`unexpected offline request: ${url}`)
+      }
+      let failure
+      try { await collect(adapters.get('loomy').stream({ ...options, provider: 'loomy' })) }
+      catch (error) { failure = error }
+      assert.ok(failure, 'the chat request itself still fails on the upstream 502')
+      assert.equal(failure.code, 'SERVER', 'the failure is the chat request\'s own retryable 5xx, not the probe error')
+      assert.notEqual(failure.name, 'RefreshTokenExpiredError')
+      assert.equal(probeCalls, 3, 'transient probe failures are retried exactly three times')
+      assert.equal(chatCalls, 1, 'the chat request is still sent after the probe gives up')
+
+      // 1b. 同一账号紧接着再取一次凭据（排队重启的形态）：探测失败后的
+      //     短宽限必须直接复用旧凭据，不能把三次探测和刷新预算再打一遍。
+      probeCalls = 0
+      chatCalls = 0
+      auditFetch = async (input, init) => {
+        const url = String(input)
+        if (url.includes('/points/records')) {
+          probeCalls++
+          return new Response('<html>502</html>', { status: 502, headers: { 'content-type': 'text/html' } })
+        }
+        if (url.endsWith('/chat/completions')) {
+          chatCalls++
+          assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer probe-502-token')
+          return new Response('still unavailable', { status: 502 })
+        }
+        throw new Error(`unexpected offline request: ${url}`)
+      }
+      await assert.rejects(collect(adapters.get('loomy').stream({ ...options, provider: 'loomy' })))
+      assert.equal(probeCalls, 0, 'the same account does not probe again inside the grace window')
+      assert.equal(chatCalls, 1, 'the queued retry still gets a real chat request')
+
+      // 2. 200 + 100002：明确的登录失效仍然终态。
+      const expiredRef = 'LOOMY_PROBE_100002_FIXTURE'
+      probeFixture(expiredRef, 'probe-100002-token')
+      probeCalls = 0
+      auditFetch = async input => {
+        const url = String(input)
+        if (url.includes('/points/records')) {
+          probeCalls++
+          return Response.json({ code: '100002', desc: '登录已失效' })
+        }
+        throw new Error(`unexpected offline request: ${url}`)
+      }
+      await assert.rejects(
+        ctx['our-free-model:loomyAuth'].refreshAccountCredential(expiredRef),
+        error => error.name === 'RefreshTokenExpiredError' && /重新登录/.test(error.message),
+      )
+      assert.equal(probeCalls, 1, 'a definitive 100002 is not retried')
+
+      // 2b. 混合状态：HTTP 429 的 JSON 体仍是 100002 时必须立即终止。
+      const mixedRef = 'LOOMY_PROBE_429_100002_FIXTURE'
+      probeFixture(mixedRef, 'probe-429-100002-token')
+      probeCalls = 0
+      auditFetch = async input => {
+        const url = String(input)
+        if (url.includes('/points/records')) {
+          probeCalls++
+          return Response.json({ code: '100002', desc: '登录已失效' }, {
+            status: 429, headers: { 'content-type': 'application/json' },
+          })
+        }
+        throw new Error(`unexpected offline request: ${url}`)
+      }
+      await assert.rejects(
+        ctx['our-free-model:loomyAuth'].refreshAccountCredential(mixedRef),
+        error => error.name === 'RefreshTokenExpiredError',
+      )
+      assert.equal(probeCalls, 1, '100002 is terminal even when the transport status is 429')
+
+      // 3. 第一次 502、第二次 200：有限重试要真的救回来。
+      const recoveredRef = 'LOOMY_PROBE_RECOVERY_FIXTURE'
+      probeFixture(recoveredRef, 'probe-recovery-token')
+      probeCalls = 0
+      const startedAt = Date.now()
+      auditFetch = async input => {
+        const url = String(input)
+        if (url.includes('/points/records')) {
+          probeCalls++
+          return probeCalls === 1
+            ? new Response('<html>502</html>', { status: 502 })
+            : Response.json({ code: '000000', data: { records: [] } })
+        }
+        throw new Error(`unexpected offline request: ${url}`)
+      }
+      await ctx['our-free-model:loomyAuth'].refreshAccountCredential(recoveredRef)
+      assert.equal(probeCalls, 2, 'the second probe attempt succeeds')
+      assert.ok(Date.now() - startedAt >= 150, 'the retry waits before the second attempt')
+
+      // 4. 取消信号必须终止探测；不能继续发后面的重试。
+      const abortRef = 'LOOMY_PROBE_ABORT_FIXTURE'
+      probeFixture(abortRef, 'probe-abort-token')
+      probeCalls = 0
+      let startedResolve
+      const started = new Promise(resolve => { startedResolve = resolve })
+      auditFetch = async (_input, init) => {
+        probeCalls++
+        startedResolve()
+        return await new Promise((_, reject) => {
+          const abort = () => reject(init.signal.reason)
+          if (init.signal.aborted) abort()
+          else init.signal.addEventListener('abort', abort, { once: true })
+        })
+      }
+      const controller = new AbortController()
+      const pendingProbe = ctx['our-free-model:loomyAuth'].refreshAccountCredential(abortRef, undefined, undefined, controller.signal)
+      await started
+      controller.abort()
+      await assert.rejects(pendingProbe, error => error.name === 'AbortError')
+      assert.equal(probeCalls, 1, 'an aborted probe does not schedule the next two attempts')
+
+      // 5. 不带登录失效业务码的 chat 401 可能来自中间代理，不应判定凭据失效。
+      probeFixture(defaultRef, 'probe-auth-mask-token')
+      probeCalls = 0
+      chatCalls = 0
+      auditFetch = async (input, init) => {
+        const url = String(input)
+        if (url.includes('/points/records')) {
+          probeCalls++
+          return new Response('<html>probe down</html>', { status: 502, headers: { 'content-type': 'text/html' } })
+        }
+        if (url.endsWith('/chat/completions')) {
+          chatCalls++
+          assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer probe-auth-mask-token')
+          return new Response('unauthorized', { status: 401, headers: { 'content-type': 'application/json' } })
+        }
+        throw new Error(`unexpected offline request: ${url}`)
+      }
+      await assert.rejects(collect(adapters.get('loomy').stream({ ...options, provider: 'loomy' })), error => {
+        assert.equal(error.code, 'SERVER')
+        assert.equal(error.failure?.status, 401)
+        return true
+      })
+      assert.equal(probeCalls, 0, 'a bare 401 does not trigger a credential probe')
+      assert.equal(chatCalls, 1, 'a bare 401 does not replay the rejected chat')
+      console.log('ok  #752 loomy probe: transient faults defer to chat, 100002 remains terminal, queue/abort/auth stay bounded')
+    } finally {
+      auditFetch = savedAudit
+      if (savedDefault === undefined) creds.delete(defaultRef)
+      else creds.set(defaultRef, savedDefault)
+      for (const ref of ['LOOMY_PROBE_100002_FIXTURE', 'LOOMY_PROBE_429_100002_FIXTURE', 'LOOMY_PROBE_RECOVERY_FIXTURE', 'LOOMY_PROBE_ABORT_FIXTURE']) creds.delete(ref)
+    }
   }
 }
 
