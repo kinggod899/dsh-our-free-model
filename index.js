@@ -164,7 +164,7 @@ export async function loadChannelPack({
 export const inject = ['llm']
 
 /** Where the plugin's own announcement copy lives; bump it to re-announce. */
-export const ANNOUNCEMENT_VERSION = '2026-10-17.3'
+export const ANNOUNCEMENT_VERSION = '2026-12-23.1'
 
 /**
  * Who owns the plugin's bytes — the distribution mode:
@@ -433,12 +433,16 @@ export function apply(ctx, config) {
       return generation === statusGeneration ? publishAccess(fallback) : eacAuthCache.data
     }
   }
+  const refreshEacModels = () => {
+    void modelRuntime.refreshSealedLane().catch(() => logger.warn?.('our-free-model: EAC listing refresh failed'))
+  }
   const eacLoginPoller = createEacLoginPoller({
     credentialOf: sealedCredentialOf, fetch: directFetch,
     readUser: readEacUser, writeUser: writeEacUser,
     onSaved: saved => {
       statusGeneration++
       publishAccess({ available: true, local: true, authorized: true, login: saved.login, avatar: saved.avatar, savedAt: saved.savedAt })
+      refreshEacModels()
     },
   })
   const eacAuth = {
@@ -481,6 +485,7 @@ export function apply(ctx, config) {
       const cleared = clearEacUser()
       statusGeneration++
       publishAccess({ available: credential !== null && credential.mode === 'worker', authorized: false, login: '', local: false })
+      if (cleared) refreshEacModels()
       return { ok: cleared }
     },
   }
@@ -774,7 +779,10 @@ export function apply(ctx, config) {
     },
     attributionUserAgent: 'deepseek-harness',
     resolveImage: imageResolver(ctx, logger),
-    sealedCredential: sealedCredentialOf,
+    sealedCredential: () => {
+      const lane = sealedCredentialOf()
+      return lane?.mode === 'worker' ? { ...lane, userToken: readEacUser()?.token ?? null } : lane
+    },
     onSealedUnavailable: () => logger.warn?.('our-free-model: the sealed lane is not available in this composition (no recognized host profile); its models stay hidden'),
     onTopology: () => emitTopology(),
   })
@@ -1504,7 +1512,7 @@ export function apply(ctx, config) {
     logger.warn?.(`our-free-model: ${surface} admission rejected status=${status} source=${source} reason=${reason}`)
   }
   const api = createApiRoutes({
-    settings, stats, availability, catalog: () => modelRuntime.catalog, state,
+    settings, stats, availability, catalog: () => modelRuntime.catalog, state, syncWatcher,
     refreshCatalog, refreshAvailability, syncForward, syncRelay, syncEgress, clearLaneBreaker, laneGate,
     extensions, marketStatsClient, nativeCandidate: managementCandidate, studio: () => pluginStudio,
     bunAvailable,
@@ -2091,6 +2099,7 @@ export function apply(ctx, config) {
       if (disposed) return
       await syncChanRelay()
       if (disposed) return
+      modelRuntime.startSealedRefresh()
       // Every await here is a chance for teardown to have run underneath this
       // boot: a resumed refresh would force a probe round against stores it
       // disposed. The round is boot's only network step, so it is the one held
@@ -2147,7 +2156,7 @@ export function apply(ctx, config) {
       await watchEgress()
       // throttleListing: the periodic round may keep the cached roster when it
       // just refreshed — the upstream listing is read at most once per window.
-      await refreshCatalog({ probe: false, throttleListing: true })
+      await refreshCatalog({ probe: false, throttleListing: true, periodic: true })
     })().catch(error => logger.warn?.(`our-free-model: periodic refresh failed (${error?.message ?? error})`))
   }, () => positiveOr(settings.get().probeIntervalMinutes, 15, 1) * 60_000)
   // A failing egress watch means the network is down, which is worth one line —
@@ -2468,7 +2477,14 @@ export function createApiRoutes(deps) {
         return await deps.magpieEngine.proxy(req, res, upstreamPath + url.search)
       }
       if (method === 'GET' && routePath === '/summary') {
-        return send(200, buildSummary(deps))
+        // 设置页入口，也是最重的路由。计时只用于诊断：前端曾用 8 秒兜底，
+        // host 侧 refreshCatalog/watchEgress 撞车时页面直接报「无法连接插件后端」。
+        // 超过 1 秒才记一行，正常耗时保持零噪音。
+        const startedAt = Date.now()
+        const payload = buildSummary(deps)
+        const elapsed = Date.now() - startedAt
+        if (elapsed > 1000) (deps.logger ?? console).warn?.(`our-free-model: /summary 耗时 ${elapsed}ms`)
+        return send(200, payload)
       }
       if (method === 'GET' && routePath === '/stats') {
         return send(200, buildStats(deps.stats.get(), deps.catalog()))
@@ -2832,6 +2848,7 @@ export function createApiRoutes(deps) {
           deps.settings.value = current
           return send(500, { error: 'could not persist settings' })
         }
+        if (next.autoReloadWatch !== current.autoReloadWatch) deps.syncWatcher?.()
         if (next.updateCheckHours !== current.updateCheckHours) deps.update?.reschedule?.()
         if (Object.keys(visibility).length > 0) deps.onVisibilityChanged?.()
         await deps.syncForward()
