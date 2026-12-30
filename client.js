@@ -35,6 +35,160 @@ window.__ModuleLoader__.load({
     // ── copy ──────────────────────────────────────────────────────────────────
     const DICT = {
       zh: {
+        'lb.account.contribute': '参与排行榜',
+        'lb.account.contributeHint': '允许服务端收集你的 EAC 用量数据用于排名。',
+        'lb.account.delete': '注销账号',
+        'lb.account.deleteHint': '注销账号并彻底删除全部排行榜用量数据。',
+        'lb.account.logout': '退出登录',
+        'lb.account.member': '已登录',
+        'lb.account.nickname': '昵称',
+        'lb.account.nicknameFormat': '昵称首尾不能有空格，也不能包含控制字符、不可见字符、@、:// 或 www.',
+        'lb.account.nicknameHint': '2–24 个字符，首尾不能有空格，不能包含 @、:// 或 www.',
+        'lb.account.nicknameKeep': '公开期间不能清空昵称，请先关闭公开。',
+        'lb.account.nicknameLong': '昵称最多 24 个字符。',
+        'lb.account.nicknamePlaceholder': '例如 night-owl',
+        'lb.account.nicknameReserved': '这个昵称是保留词，请换一个。',
+        'lb.account.nicknameShort': '昵称至少需要 2 个字符。',
+        'lb.account.public': '公开昵称',
+        'lb.account.publicBlocked': '先开启参与，并填写可用的昵称。',
+        'lb.account.publicHint': '在榜上显示昵称和名次。关闭后匿名参与。',
+        'lb.account.save': '保存昵称',
+        'lb.account.saving': '正在保存',
+        'lb.account.stateAnonymous': '匿名参与',
+        'lb.account.stateOff': '未参与',
+        'lb.account.statePublic': '公开参与',
+        'lb.account.title': '参与设置',
+        'lb.auth.again': '重新获取登录码',
+        'lb.auth.cancel': '取消登录',
+        'lb.auth.codeHint': '打开 GitHub，输入登录码并批准。回到这里后会自动继续。',
+        'lb.auth.codeLabel': '登录码',
+        'lb.auth.copied': '已复制',
+        'lb.auth.copyCode': '复制登录码',
+        'lb.auth.copyFailed': '没能复制，请手动选中登录码。',
+        'lb.auth.denied': 'GitHub 上拒绝了这次登录',
+        'lb.auth.deniedHint': '如果是误操作，可以重新获取登录码。',
+        'lb.auth.expired': '登录码已过期',
+        'lb.auth.expiredHint': '没有在有效期内完成批准，请重新获取登录码。',
+        'lb.auth.failed': '登录没有完成',
+        'lb.auth.limited': '请求过于频繁，{n} 秒后自动继续。',
+        'lb.auth.lost': '登录流程已中断',
+        'lb.auth.lostHint': '等待中的登录已经结束，请重新获取登录码。',
+        'lb.auth.open': '打开 GitHub',
+        'lb.auth.openFallback': '请在浏览器打开 github.com/login/device。',
+        'lb.auth.remaining': '剩余 {time}',
+        'lb.auth.retrying': '暂时没连上，{n} 秒后自动重试。',
+        'lb.auth.sameAccount': '请用和 EAC 授权相同的 GitHub 账号登录，否则用量不会记到你名下。',
+        'lb.auth.security': '登录凭据只保存在本机服务中，不会交给页面。',
+        'lb.auth.signIn': '使用 GitHub 登录',
+        'lb.auth.starting': '正在获取登录码',
+        'lb.auth.waiting': '等待 GitHub 批准',
+        'lb.board.count': '{n} 人',
+        'lb.board.emptyCopy': '榜单只显示公开了昵称的贡献者。',
+        'lb.board.emptyTitle': '这个周期还没有公开的贡献者',
+        'lb.board.generated': '榜单生成于 {time}',
+        'lb.board.sub': '按 Token 用量排序，最多显示 100 名。',
+        'lb.board.title': '贡献者榜',
+        'lb.board.unavailable': '榜单暂时不可用',
+        'lb.col.contributor': '贡献者',
+        'lb.col.rank': '名次',
+        'lb.col.requests': '请求数',
+        'lb.col.tokens': 'Token',
+        'lb.col.topChannel': '渠道',
+        'lb.col.topModel': '常用模型',
+        'lb.col.trend': '变化',
+        'lb.common.cancel': '取消',
+        'lb.common.dismiss': '关闭提示',
+        'lb.common.retry': '重试',
+        'lb.common.retryIn': '{n} 秒后可重试',
+        'lb.common.unknown': '未命名',
+        'lb.delete.busy': '正在删除',
+        'lb.delete.changed': '登录会话已变化，没有删除任何数据。请核对当前账号后重新确认。',
+        'lb.delete.confirm': '确认注销并删除',
+        'lb.delete.copy': '服务端会删除你的排行榜账号和全部用量数据，无法恢复。OFM 本机的用量统计不受影响。',
+        'lb.delete.failed': '没有删除。{reason}',
+        'lb.delete.title': '注销账号并彻底删除全部排行榜用量数据？',
+        'lb.delete.unconfirmed': '没能确认删除是否完成。{reason}',
+        'lb.error.authCancel': '没能取消这次登录。',
+        'lb.error.conflict': '登录或设置刚刚发生变化，请重试。',
+        'lb.error.forbidden': '需要先开启参与才能查看。',
+        'lb.error.host': '当前应用没有允许这次请求，请重新登录 OFM 或 DSH 后再试。',
+        'lb.error.invalid': '排行榜服务没有接受这次请求。',
+        'lb.error.logout': '没有退出登录。',
+        'lb.error.notFound': '排行榜服务没有提供这项功能。',
+        'lb.error.rateLimited': '请求过于频繁，请稍后重试。',
+        'lb.error.server': '服务返回：{message}',
+        'lb.error.settings': '设置没有保存。',
+        'lb.error.timeout': '请求超时，请稍后重试。',
+        'lb.error.unauthorized': '排行榜登录已失效，请重新登录。',
+        'lb.error.unavailable': '排行榜服务暂时不可用，请稍后重试。',
+        'lb.error.unknown': '请求没有成功，请稍后重试。',
+        'lb.gate.copy': '榜单、个人名次和用量概览只对已登录并开启参与的用户开放。',
+        'lb.gate.title': '登录后查看排行榜',
+        'lb.hero.anonymous': '匿名贡献者',
+        'lb.hero.channelShare': '渠道分布',
+        'lb.hero.generated': '数据生成于 {time}，自然日按 UTC+8 计算',
+        'lb.hero.growth30d': '近 30 日贡献者',
+        'lb.hero.growthAria': '近 30 日贡献者：{values}',
+        'lb.hero.input': '输入',
+        'lb.hero.latest': '最近一日 {n}',
+        'lb.hero.modelShare': '模型分布',
+        'lb.hero.noData': '暂无数据',
+        'lb.hero.output': '输出',
+        'lb.hero.public': '公开贡献者',
+        'lb.hero.split': '输入与输出',
+        'lb.hero.title': '用量概览',
+        'lb.hero.todayTokens': '今日 Token',
+        'lb.hero.trend7d': '近 7 日 Token',
+        'lb.hero.trendAria': '近 7 日 Token：{values}',
+        'lb.hero.unavailable': '用量概览暂时不可用',
+        'lb.join.action': '开启参与',
+        'lb.join.copy': '开启参与后才能查看榜单、个人名次和用量概览。默认匿名，公开昵称需要另外开启。',
+        'lb.join.title': '你还没有参与排行榜',
+        'lb.join.wait': '开启后网关约 30 秒识别授权，之后通过 EAC 发起的对话才会记到你名下。',
+        'lb.loading.board': '正在读取榜单',
+        'lb.loading.overview': '正在读取用量概览',
+        'lb.loading.rank': '正在读取名次',
+        'lb.loading.status': '正在读取登录状态',
+        'lb.notice.contributeOff': '已关闭参与。之后的用量不再计入，你会从榜上消失。',
+        'lb.notice.contributeOn': '已开启参与。网关约 30 秒后识别授权，请稍等再通过 EAC 发起对话，之后的用量才会记到你名下。',
+        'lb.notice.deleted': '账号已注销，排行榜用量数据已删除。',
+        'lb.notice.expired': '排行榜登录已失效，请重新登录。',
+        'lb.notice.loggedOut': '已退出排行榜登录。',
+        'lb.notice.logoutUnconfirmed': '本机已退出，但服务端没有确认撤销这次登录。',
+        'lb.notice.nicknameSaved': '昵称已保存。',
+        'lb.notice.publicOff': '已改为匿名参与。',
+        'lb.notice.publicOn': '昵称已公开。',
+        'lb.notice.sessionChanged': '排行榜登录已变化，未保存的修改和未完成的确认已作废。',
+        'lb.notice.signedIn': '已登录排行榜。',
+        'lb.period.all': '全部',
+        'lb.period.month': '本月',
+        'lb.period.today': '今天',
+        'lb.period.week': '本周',
+        'lb.period.yesterday': '昨天',
+        'lb.rank.none': '本周期暂无用量或名次',
+        'lb.rank.noneHint': '开启参与后通过 EAC 发起的对话才会计入，榜单更新约有 30 秒延迟。',
+        'lb.rank.notPublic': '未公开',
+        'lb.rank.notPublicHint': '你正在匿名参与。公开昵称后才会有名次。',
+        'lb.rank.participants': '共 {n} 人参与排名',
+        'lb.rank.requests': '请求数',
+        'lb.rank.title': '我的名次 · {period}',
+        'lb.rank.unavailable': '名次暂时不可用',
+        'lb.refresh': '刷新',
+        'lb.refreshing': '正在刷新',
+        'lb.scope.collect': '参与后，服务端会收集你通过 OFM 免费 EAC 渠道产生的用量数据用于排名，可以匿名。',
+        'lb.scope.leave': '关闭参与后，数据不再计入，你会从榜上消失。',
+        'lb.scope.never': '不收集其他渠道的用量，不上传本地账本或对话内容。',
+        'lb.scope.public': '公开后，榜单会显示你的昵称、Token 用量、请求数、常用公开模型、渠道和名次趋势，以服务实际返回的内容为准。',
+        'lb.scope.title': '统计范围与隐私',
+        'lb.sub': 'EAC 免费渠道的用量排行，由服务端统计。',
+        'lb.tabs.period': '统计周期',
+        'lb.title': '用量排行榜',
+        'lb.trend.down': '下降 {n} 位',
+        'lb.trend.flat': '名次不变',
+        'lb.trend.none': '没有可比较的数据',
+        'lb.trend.up': '上升 {n} 位',
+        'lb.unavailable.title': '暂时读不到排行榜状态',
+        'lb.unit.tokens': 'Token',
         'plugins.stats.counts': '喜欢 {likes} · 下载 {downloads} · 周下载 {weekDownloads} · 周使用 {weekUses} · 推荐 {recommended} · 更新 {updated} · 外部 Magpie 热度 {magpie} · {freshness}',
         'plugins.stats.cached': '缓存数据',
         'plugins.stats.live': '实时数据',
@@ -145,7 +299,7 @@ window.__ModuleLoader__.load({
         'perf.rateSub': '成功率排除业务拒绝，统计包含当前尚未结束的小时。',
         'perf.loading': '正在读取性能数据…',
         'perf.noSeries': '本站暂无该模型的逐小时数据。',
-        'tag.eacChannel': 'EAC 渠道 · 协付',
+        'tag.eacChannel': 'EAC 免费渠道',
         'tag.new': 'NEW',
         'tag.newTitle': '新上线的模型。',
         'tag.hot': '爆',
@@ -189,7 +343,7 @@ window.__ModuleLoader__.load({
         'eac.pillUnreachable': '网关不可达',
         'eac.regionUnavailable': '此网络连不上 EAC 网关',
         'eac.intro': 'EAC 渠道的对话在服务器侧校验授权：用 GitHub 登录，并给 {repo} 点一个 Star，即可解锁。登录在浏览器里完成，无需复制粘贴；取消 Star 后授权会自动失效。',
-        'eac.requestBodyNotice': '使用 EAC 协付渠道时，整形后的完整请求体会发送到 EAC 网关，包含提示词、上下文、工具结果与附件。网关运营方可以看到请求正文；其留存、训练使用和删除政策仍待运营方说明。',
+        'eac.requestBodyNotice': '使用 EAC 免费渠道时，整形后的完整请求体会发送到 EAC 网关，包含提示词、上下文、工具结果与附件。网关运营方可以看到请求正文；其留存、训练使用和删除政策仍待运营方说明。',
         'eac.requestBodyAck': '我理解 EAC 会看到请求正文',
         'eac.requestBodyRecorded': '已在此浏览器记录知悉；此记录不会发送到网关。',
         'eac.requestBodySaveFailed': '浏览器无法保存知悉记录，可稍后重试。',
@@ -198,7 +352,7 @@ window.__ModuleLoader__.load({
         'eac.waiting': '已打开浏览器授权页；若没有自动打开，请手动访问下面的地址完成授权。完成后本页会自动确认。',
         'eac.copy': '复制链接',
         'eac.copied': '已复制',
-        'eac.done': '授权成功：@{login}，现在可以使用 EAC 模型了。',
+        'eac.done': '已登录 @{login}。',
         'eac.needStar': '已用 @{login} 登录，但还没有 star 仓库；请先 Star，再在授权页点「我已 star，重新检查」。',
         'eac.expired': '这次登录等待超时了，请重新发起。',
         'eac.sessionExpired': '登录链接已失效（服务器不再认识它），请重新发起 GitHub 登录。',
@@ -206,6 +360,10 @@ window.__ModuleLoader__.load({
         'eac.startFailed': '无法发起登录（{reason}）。',
         'eac.bindingUnavailable': '登录网关不支持或未确认安全绑定。请让管理员先升级网关；若已升级，请检查反向代理是否保留绑定响应头。',
         'eac.loggedIn': '已授权：@{login} · 上次复查 {when}',
+        'eac.localAccount': '本地账号：@{login}',
+        'eac.logoutFailed': '无法确认退出登录（{reason}）。',
+        'eac.logoutFailedRetry': '无法确认退出登录，请重试。',
+        'eac.network.previousFailure': '当时连接失败',
         'eac.recheck': '重新检查',
         'eac.logout': '退出登录',
         'eac.starUnknown': 'Star 状态未核验',
@@ -244,9 +402,13 @@ window.__ModuleLoader__.load({
         'eac.network.authRequired': '需要重新授权。请重新发起 GitHub 登录。',
         'eac.network.forbidden': '网关拒绝访问（HTTP 403）。请检查授权状态和当前出口，打开诊断后重试。',
         'eac.network.invalid': '网关响应格式无效。请重试；持续失败时让管理员检查网关与反向代理。',
+        'eac.network.timeout': '网关核验超时，请重试。',
+        'eac.network.interrupted': '核验时连接中断，请重试。',
+        'eac.network.diagnosisFailed': '未能获取网络诊断结果，请重试。',
+        'eac.network.systemProxy': '无法读取系统代理设置。',
         'eac.error.openCurrent': '打开当前授权页',
         'eac.network.http': '网关返回 HTTP {status}。请稍后重试或打开诊断。',
-        'eac.noLane': '当前运行环境未解锁 EAC 协付车道，无法进行 GitHub 授权。',
+        'eac.noLane': '当前运行环境未解锁 EAC 免费渠道，无法进行 GitHub 授权。',
         'eac.lockedTitle': '需要 GitHub 授权并 star 仓库后使用',
         'eac.lockedNote': '未授权：点下方按钮用 GitHub 登录并 star 仓库，或到「EAC 渠道授权」区完成。',
         'eacModels.lockedTitle': 'EAC 模型需要 GitHub 登录和 Star 核验',
@@ -575,14 +737,18 @@ window.__ModuleLoader__.load({
         'updatePrompt.neverDone': '已对当前版本选择永不提醒；下次发布新版本时仍会提示。',
         'updatePrompt.snoozeNote': '提醒设置仅作用于 v{latest}；发布新版本时会重新提示。',
         'nav.tab.free': '免费模型',
-        'nav.tab.eac': 'EAC 模型',
-        'nav.tab.channels': 'EAC router',
+        'nav.tab.eac': 'EAC 免费渠道',
+        'nav.tab.channels': '渠道账号',
         'nav.tab.picks': '推荐项目',
         'nav.group.models': '模型',
         'nav.group.channels': '渠道',
         'nav.group.tuning': '调优',
         'nav.group.ops': '运维',
+        'nav.group.quota': '额度与统计',
+        'nav.group.agent': 'Agent 工作区',
+        'nav.group.extensions': '扩展中心',
         'nav.group.about': '关于',
+        'nav.quickNav': '快捷入口',
         'nav.menu': '导航',
         'nav.cmdPlaceholder': '搜索页面或分组…',
         'nav.cmdEmpty': '没有匹配的页面',
@@ -591,10 +757,21 @@ window.__ModuleLoader__.load({
         'star.cta': '点个 Star',
         'star.title': '在 GitHub 上给本仓库点 Star',
         'picks.title': '推荐项目',
-        'picks.sub': '同一作者的一组开源项目：把 Agent 装进原生桌面、让上百个插件和谐共存、把视频和设计留在这台机器上。用得上，就顺手点个 Star。',
-        'picks.foot': 'Star 是开源项目唯一的「工资条」——它决定作者还能投入多少时间。这里的项目都免费、开源、无广告，点一下就是最实在的支持。',
+        'picks.sub': '这些开源工具能帮你搭建 Agent 工作台、管理插件、在本地制作视频和设计作品，还能清理项目残留文件。',
+        'picks.foot': '如果某个项目帮到了你，欢迎去它的 GitHub 仓库点个 Star，支持开发者。',
         // ── 反馈与许愿 ────────────────────────────────────────────────────────
         'nav.tab.feedback': '反馈与许愿',
+        'nav.tab.community': '交流群',
+        'community.title': '加入 OFM 交流群',
+        'community.group': 'QQ 群',
+        'community.copy': '复制群号',
+        'community.copied': '群号已复制',
+        'community.manual': '请选中群号手动复制',
+        'community.open': '打开 QQ 加群',
+        'community.scan': '用 QQ 扫码加群',
+        'community.hint': '可在 QQ 中搜索群号。群满后会在这里换新群。',
+        'community.chat': '加群聊聊',
+        'community.invite': '和其他 OFM 用户交流使用心得',
         'fb.title': '反馈与许愿',
         'fb.sub': '报告一个问题，或告诉我们你想要什么功能',
         'fb.signIn': '使用 GitHub 登录',
@@ -633,6 +810,7 @@ window.__ModuleLoader__.load({
         'picks.getDesktop': '下载安装',
         'picks.getPack': '安装说明',
         'picks.getDesign': '安装说明',
+        'picks.getAjk': '安装说明',
         'picks.star': '点个 Star',
         'picks.starHint': '在 GitHub 上打开并点 Star',
         'picks.desktop.badge': '桌面工作台',
@@ -656,6 +834,13 @@ window.__ModuleLoader__.load({
         'picks.design.tag2': '模板与设计体系',
         'picks.design.tag3': '原生预览画布',
         'picks.design.tag4': '真实文件导出',
+        'picks.ajk.badge': '磁盘清理',
+        'picks.ajk.tagline': '看清哪些文件是 AI Agent 留下的，再决定清理哪些。',
+        'picks.ajk.body': 'Agent Junk Killer 在本机扫描 Claude Code、Codex 等工具留下的依赖和构建产物，按项目列出占用空间和恢复命令。你可以逐项核对，确认后再清理闲置且能重新生成的文件。',
+        'picks.ajk.tag1': '本机扫描',
+        'picks.ajk.tag2': '追溯来源',
+        'picks.ajk.tag3': '清理预览',
+        'picks.ajk.tag4': '恢复命令',
         'free.title': '免费模型',
         'free.sub': '匿名免费与 Kilo 模型统一展示：水位表示可选比例，实测状态单独显示。',
         'nav.tab.extensions': 'OFM 渠道扩展',
@@ -763,11 +948,32 @@ window.__ModuleLoader__.load({
         'free.tankEmpty': '免费池暂未发现模型。',
         'free.statHint': '五格状态计数相加 = 匿名免费与 Kilo 模型总数（{total}）；仅列出但未测试的模型计入「未探测」。',
         'free.sources': '匿名免费 {anonymous} · Kilo {kilo}',
-        'eac.title': 'EAC 模型',
+        'eac.title': 'EAC 免费渠道',
         'eac.sub': '桌面端协付渠道：GitHub 登录并 star 本仓库后解锁，与免费车道互不影响。',
         'eac.tankLabel': '协付池压力',
-        'chan.title': 'EAC router',
-        'chan.sub': '账号渠道',
+        'chan.title': '渠道',
+        'chan.sub': '经典渠道与原生供应商',
+        'chan.sourceClassic': '经典渠道',
+        'chan.sourceNative': '更多渠道',
+        'chan.sourceHint': '原生渠道来自锁定的扩展包，账号、模型和额度由原生宿主统一管理。',
+        'chan.filterKind': '渠道类型',
+        'chan.kindAccount': '账号渠道',
+        'chan.kindTool': '工具提供方',
+        'chan.kindAll': '全部原生渠道',
+        'chan.manageOrder': '排序与隐藏',
+        'chan.manageDone': '完成',
+        'chan.showHidden': '显示已隐藏',
+        'chan.selectedCount': '已选 {n} 个',
+        'chan.moveTop': '置顶',
+        'chan.moveUp': '上移',
+        'chan.moveDown': '下移',
+        'chan.hide': '隐藏',
+        'chan.unhide': '取消隐藏',
+        'chan.clearSelection': '清除选择',
+        'chan.select': '选择渠道',
+        'chan.manageNative': '管理原生渠道',
+        'chan.nativeAccounts': '{n} 个账号',
+        'chan.nativeAuth': '{n} 种认证方式',
         'chan.backup.title': '账号备份',
         'chan.backup.export': '导出账号备份',
         'chan.backup.import': '导入账号备份',
@@ -892,6 +1098,23 @@ window.__ModuleLoader__.load({
         'chan.model.maxContextEnv': '当前设置由环境变量 DSH_TRAE_MAX_MODE 控制。',
         'chan.model.maxContextReadFailed': '无法读取 Max 设置。请重新打开模型设置后重试。',
         'chan.model.maxContextWriteFailed': '无法保存 Max 设置。请重试。',
+        'chan.model.agentV3': '新版任务通道（Agent v3）',
+        'chan.model.agentV3Hint': '开启后 TRAE 对话改走官方的新版任务通道，旧通道返回 4011 时仍可用。默认关闭。',
+        'chan.model.agentV3Env': '当前设置由环境变量 DSH_TRAE_AGENT_V3 控制。',
+        'chan.model.agentV3ReadFailed': '无法读取任务通道设置。请重新打开模型设置后重试。',
+        'chan.model.agentV3WriteFailed': '无法保存任务通道设置。请重试。',
+        'chan.model.agentV5': '原生 v5 通道（Agent v5）',
+        'chan.model.agentV5Hint': '实验性：开启后，支持的模型优先走官方原生 v5 通道，可使用工具发现和长上下文。只有 TRAE 服务端不支持该通道，且本次请求还没有产生输出或用量时，才会自动回退到 Agent v3（若已开启）或旧通道。如遇问题，可随时关闭。默认关闭。',
+        'chan.model.agentV5Env': '当前设置由环境变量 DSH_TRAE_AGENT_V5 控制。',
+        'chan.model.agentV5ReadFailed': '无法读取 v5 通道设置。请重新打开模型设置后重试。',
+        'chan.model.agentV5WriteFailed': '无法保存 v5 通道设置。请重试。',
+        'chan.model.agentIncremental': '增量发送（实验性）',
+        'chan.model.agentIncrementalHint': '开启后 Agent v3 只发送新增消息，可减少积分消耗、加快回复，并有助于避免 4000105 报错。无法安全续接时，会自动换新会话全量发送。默认关闭。',
+        'chan.model.agentIncrementalScope': '需要先开启 Agent v3。由 Agent v5 优先处理的请求不会使用增量发送。仅对会话 ID 保持不变的连续纯文本对话生效。通过独立端或网关发起的对话如果每轮使用随机会话 ID，默认仍全量发送。',
+        'chan.model.agentIncrementalNeedsV3': 'Agent v3 未开启，增量发送当前不生效。开启 Agent v3 后才能更改此设置。',
+        'chan.model.agentIncrementalEnv': '当前设置由环境变量 DSH_TRAE_AGENT_INCREMENTAL 控制。',
+        'chan.model.agentIncrementalReadFailed': '无法读取增量发送设置。请重新打开模型设置后重试。',
+        'chan.model.agentIncrementalWriteFailed': '无法保存增量发送设置。请重试。',
         'chan.model.allScope': '仅操作当前渠道的全部模型',
         'chan.model.snapshot': '模型来源：静态目录快照（{date}）。模型、倍率及免费状态可能已过期，仅供参考，不代表当前价格或实际扣费。',
         'chan.model.refreshUnavailable': '远端目录刷新暂不可用。当前显示的是历史快照，请在 Qoder 官方客户端核对模型和价格。',
@@ -908,6 +1131,29 @@ window.__ModuleLoader__.load({
         'chan.confirm.delete': '移除账号 {name}？该账号的凭据会一并删除。',
         'chan.rpc.unavailable': '宿主未提供 connection 服务，渠道操作暂不可用。',
         'nav.tab.ledger': '数据看板',
+        'nav.tab.quota': '额度中心',
+        'nav.tab.leaderboard': '用量排行榜',
+        'quota.title': '额度中心',
+        'quota.sub': '按供应商和账号查看官方额度、本地消耗、重置时间与异常。不同单位不会相加。',
+        'quota.auto': '自动刷新',
+        'quota.autoOff': '自动刷新关闭',
+        'quota.auto5': '每 5 分钟',
+        'quota.auto15': '每 15 分钟',
+        'quota.auto30': '每 30 分钟',
+        'quota.auto60': '每小时',
+        'quota.refresh': '刷新全部',
+        'quota.refreshing': '刷新中',
+        'quota.providers': '供应商',
+        'quota.healthy': '正常账号',
+        'quota.near': '即将耗尽',
+        'quota.resets': '即将重置',
+        'quota.credits': '积分余额',
+        'quota.local': '本地消耗',
+        'quota.search': '搜索供应商或账号',
+        'quota.view': '额度展示方式',
+        'quota.bars': '条形',
+        'quota.rings': '环形',
+        'quota.alerts': '额度提醒',
         'nav.tab.logs': '运行日志',
         'nav.tab.gateway': '网关设置',
         'nav.tab.upgrade': '插件升级',
@@ -930,6 +1176,7 @@ window.__ModuleLoader__.load({
         'dash.cacheTokens': '缓存命中',
         'dash.successRate': '成功率',
         'dash.failed': '失败',
+        'dash.error': '数据加载失败',
         'dash.recentTitle': '总览 · 最近请求',
         'dash.recentHint': '来自渠道包的逐请求账本：时间、账号、首字延迟、生成速度与 Token 细分。',
         'dash.empty': '暂无数据——通过渠道模型发起一次对话后，这里就会开始记录。',
@@ -961,6 +1208,11 @@ window.__ModuleLoader__.load({
         'log.modelMix': '调用的模型分布',
         'log.unattributed': '未归属',
         'logs.title': '运行日志',
+        'logs.routeTitle': '路由决策',
+        'logs.routeHint': '每次请求实际尝试的账号、策略和失败原因；不包含凭据或请求正文。',
+        'logs.routeEmpty': '还没有路由决策记录。',
+        'logs.routeUnavailable': '路由决策暂时无法读取。',
+        'logs.routeAttempts': '次尝试',
         'logs.sub': '逐条请求明细：结果、耗时、首字、速度与 Token 细分；悬停失败行可看原因。',
         'logs.auto': '每 10 秒自动刷新',
         'logs.count': '共 {total} 条 · 本页 {shown} 条',
@@ -1039,6 +1291,8 @@ window.__ModuleLoader__.load({
         'chan.model.refreshKeptNoTime': '刷新未生效，沿用旧数据（原目录无刷新时间）：{reason}',
         'nav.tab.aggregate': '聚合渠道',
         'nav.tab.workspace': '模型工作台（magpie）',
+        'nav.tab.agents': 'Agent 管理',
+        'nav.tab.profiles': '配置方案',
         'engine.start': '打开工作台',
         'engine.starting': '正在启动工作台…',
         'engine.failed': '工作台启动失败',
@@ -1322,6 +1576,9 @@ window.__ModuleLoader__.load({
         'routing.strategy.smart': '智能选择',
         'routing.strategy.usage': '最少使用',
         'routing.strategy.pace': '每周额度节奏',
+        'routing.strategy.weight': '权重分配',
+        'routing.weightHint': '按权重比例分配请求；权重越高，被选中的次数越多。',
+        'routing.weight': '权重',
         'routing.stickyLimit': '粘性回合数',
         'routing.stickyHint': '轮询时同一个模型连续用多少次再换下一个。',
         'routing.members': '成员（按顺序）',
@@ -1362,10 +1619,31 @@ window.__ModuleLoader__.load({
         'routing.deleteWarn': '删除后这个模型 ID 立即从清单消失，正在引用它的客户端会拿到 404。',
         'routing.enabled': '启用',
         'routing.channel.free': '免费车道',
-        'routing.channel.eac': 'EAC 协付',
+        'routing.channel.eac': 'EAC 免费',
         'routing.channel.kilo': 'Kilo',
         'routing.channel.aggregate': '聚合',
         'routing.channel.combo': '链路',
+        'gw.keysTitle': '调用密钥',
+        'gw.keysHint': '为不同客户端签发独立 Key，限制协议范围和模型白名单；明文只在创建时显示一次。',
+        'gw.keysLabel': '用途名称',
+        'gw.keysLabelPlaceholder': '例如：笔记本 / 写作助手',
+        'gw.keysModels': '模型白名单（可选，逗号分隔）',
+        'gw.keysCreate': '创建 Key',
+        'gw.keysOnce': '请立即复制并妥善保存，此 Key 不会再显示。',
+        'gw.keysName': '名称',
+        'gw.keysScopes': '权限',
+        'gw.keysModelsColumn': '模型',
+        'gw.keysCreated': '创建时间',
+        'gw.keysAllModels': '全部模型',
+        'gw.keysRevoke': '撤销',
+        'gw.keysRevokeConfirm': '撤销后使用该 Key 的客户端会立即失效，继续？',
+        'gw.keysRpm': '每分钟请求',
+        'gw.keysTpm': '每分钟 Token',
+        'gw.keysConcurrency': '并发',
+        'gw.keysUnlimited': '不限制',
+        'gw.keysLimits': '预算',
+        'gw.keysUsage': '使用情况',
+        'gw.keysNoUsage': '尚无记录',
         'gw.clientsTitle': '接入客户端',
         'gw.clientsHint': '免费车道转发端口（在「免费模型」页的「本地转发」里开关）的接入配方：地址与 Key 按实际绑定的端口与真实密钥生成。',
         'gw.clientsOff': '转发端口未启用',
@@ -1443,6 +1721,160 @@ window.__ModuleLoader__.load({
         'guide.promptVision': '请分析附图并回答：[我的问题]。先描述可见事实，再分别列出推断和不确定处。文字看不清时说明，避免猜测。代码或操作步骤应基于图中实际可见内容。',
       },
       en: {
+        'lb.account.contribute': 'Take part in the leaderboard',
+        'lb.account.contributeHint': 'Let the server collect your EAC usage for ranking.',
+        'lb.account.delete': 'Delete account',
+        'lb.account.deleteHint': 'Delete the account and permanently erase all its leaderboard usage data.',
+        'lb.account.logout': 'Sign out',
+        'lb.account.member': 'Signed in',
+        'lb.account.nickname': 'Nickname',
+        'lb.account.nicknameFormat': 'Remove leading or trailing spaces, control or invisible characters, @, :// or www.',
+        'lb.account.nicknameHint': '2–24 characters, no leading or trailing spaces, no @, :// or www.',
+        'lb.account.nicknameKeep': 'Turn off the public nickname before clearing it.',
+        'lb.account.nicknameLong': 'Use at most 24 characters.',
+        'lb.account.nicknamePlaceholder': 'e.g. night-owl',
+        'lb.account.nicknameReserved': 'That nickname is reserved. Choose another.',
+        'lb.account.nicknameShort': 'Use at least 2 characters.',
+        'lb.account.public': 'Show my nickname',
+        'lb.account.publicBlocked': 'Take part first and enter a valid nickname.',
+        'lb.account.publicHint': 'Show your nickname and rank on the leaderboard. Turn off to stay anonymous.',
+        'lb.account.save': 'Save nickname',
+        'lb.account.saving': 'Saving',
+        'lb.account.stateAnonymous': 'Anonymous',
+        'lb.account.stateOff': 'Not taking part',
+        'lb.account.statePublic': 'Public',
+        'lb.account.title': 'Participation settings',
+        'lb.auth.again': 'Get a new code',
+        'lb.auth.cancel': 'Cancel sign-in',
+        'lb.auth.codeHint': 'Open GitHub, enter the code and approve. This page continues on its own when you return.',
+        'lb.auth.codeLabel': 'Sign-in code',
+        'lb.auth.copied': 'Copied',
+        'lb.auth.copyCode': 'Copy code',
+        'lb.auth.copyFailed': 'Could not copy. Select the code manually.',
+        'lb.auth.denied': 'Sign-in was declined on GitHub',
+        'lb.auth.deniedHint': 'If that was a mistake, get a new code.',
+        'lb.auth.expired': 'The code has expired',
+        'lb.auth.expiredHint': 'It was not approved in time. Get a new code.',
+        'lb.auth.failed': 'Sign-in did not finish',
+        'lb.auth.limited': 'Too many requests. Continuing in {n}s.',
+        'lb.auth.lost': 'Sign-in was interrupted',
+        'lb.auth.lostHint': 'The pending sign-in is gone. Get a new code.',
+        'lb.auth.open': 'Open GitHub',
+        'lb.auth.openFallback': 'Open github.com/login/device in your browser.',
+        'lb.auth.remaining': '{time} left',
+        'lb.auth.retrying': 'Connection problem. Trying again in {n}s.',
+        'lb.auth.sameAccount': 'Use the same GitHub account you authorized for EAC, or your usage will not count toward you.',
+        'lb.auth.security': 'Your sign-in is kept by the local service and never handed to this page.',
+        'lb.auth.signIn': 'Sign in with GitHub',
+        'lb.auth.starting': 'Getting a sign-in code',
+        'lb.auth.waiting': 'Waiting for approval on GitHub',
+        'lb.board.count': '{n} people',
+        'lb.board.emptyCopy': 'Only contributors with a public nickname are listed.',
+        'lb.board.emptyTitle': 'No public contributors for this period',
+        'lb.board.generated': 'Leaderboard generated {time}',
+        'lb.board.sub': 'Ranked by tokens, up to 100 people.',
+        'lb.board.title': 'Contributors',
+        'lb.board.unavailable': 'The leaderboard is unavailable',
+        'lb.col.contributor': 'Contributor',
+        'lb.col.rank': 'Rank',
+        'lb.col.requests': 'Requests',
+        'lb.col.tokens': 'Tokens',
+        'lb.col.topChannel': 'Channel',
+        'lb.col.topModel': 'Top model',
+        'lb.col.trend': 'Change',
+        'lb.common.cancel': 'Cancel',
+        'lb.common.dismiss': 'Dismiss',
+        'lb.common.retry': 'Retry',
+        'lb.common.retryIn': 'Retry in {n}s',
+        'lb.common.unknown': 'Unnamed',
+        'lb.delete.busy': 'Deleting',
+        'lb.delete.changed': 'Your leaderboard sign-in changed, so nothing was deleted. Check the current account and confirm again.',
+        'lb.delete.confirm': 'Delete account and data',
+        'lb.delete.copy': 'The server deletes your leaderboard account and all of its usage data. This cannot be undone. Usage statistics kept by OFM on this device are not affected.',
+        'lb.delete.failed': 'Nothing was deleted. {reason}',
+        'lb.delete.title': 'Delete the account and permanently erase all its leaderboard usage data?',
+        'lb.delete.unconfirmed': 'The deletion could not be confirmed. {reason}',
+        'lb.error.authCancel': 'The sign-in could not be cancelled.',
+        'lb.error.conflict': 'Your sign-in or settings just changed. Try again.',
+        'lb.error.forbidden': 'Take part first to see this.',
+        'lb.error.host': 'This app did not allow the request. Sign in to OFM or DSH again, then retry.',
+        'lb.error.invalid': 'The leaderboard service did not accept the request.',
+        'lb.error.logout': 'You are still signed in.',
+        'lb.error.notFound': 'The leaderboard service does not offer this.',
+        'lb.error.rateLimited': 'Too many requests. Try again later.',
+        'lb.error.server': 'Service response: {message}',
+        'lb.error.settings': 'Your settings were not saved.',
+        'lb.error.timeout': 'The request timed out. Try again later.',
+        'lb.error.unauthorized': 'Your leaderboard sign-in has expired. Sign in again.',
+        'lb.error.unavailable': 'The leaderboard service is unavailable. Try again later.',
+        'lb.error.unknown': 'The request did not succeed. Try again later.',
+        'lb.gate.copy': 'The leaderboard, your rank and the overview are open to people who have signed in and take part.',
+        'lb.gate.title': 'Sign in to see the leaderboard',
+        'lb.hero.anonymous': 'Anonymous contributors',
+        'lb.hero.channelShare': 'Channels',
+        'lb.hero.generated': 'Data generated {time}. Days follow UTC+8',
+        'lb.hero.growth30d': 'Contributors, last 30 days',
+        'lb.hero.growthAria': 'Contributors over the last 30 days: {values}',
+        'lb.hero.input': 'Input',
+        'lb.hero.latest': 'Latest day {n}',
+        'lb.hero.modelShare': 'Models',
+        'lb.hero.noData': 'No data',
+        'lb.hero.output': 'Output',
+        'lb.hero.public': 'Public contributors',
+        'lb.hero.split': 'Input and output',
+        'lb.hero.title': 'Usage overview',
+        'lb.hero.todayTokens': 'Tokens today',
+        'lb.hero.trend7d': 'Tokens, last 7 days',
+        'lb.hero.trendAria': 'Tokens over the last 7 days: {values}',
+        'lb.hero.unavailable': 'The usage overview is unavailable',
+        'lb.join.action': 'Take part',
+        'lb.join.copy': 'Turn on participation to see the leaderboard, your rank and the overview. You stay anonymous unless you also make your nickname public.',
+        'lb.join.title': 'You are not taking part yet',
+        'lb.join.wait': 'The gateway needs about 30 seconds to pick this up. EAC chats you start after that count toward you.',
+        'lb.loading.board': 'Loading leaderboard',
+        'lb.loading.overview': 'Loading usage overview',
+        'lb.loading.rank': 'Loading your rank',
+        'lb.loading.status': 'Loading sign-in status',
+        'lb.notice.contributeOff': 'You are no longer taking part. New usage is not counted and you will drop off the leaderboard.',
+        'lb.notice.contributeOn': 'You are now taking part. The gateway needs about 30 seconds to pick this up. Wait a moment before starting an EAC chat so its usage counts toward you.',
+        'lb.notice.deleted': 'Account deleted, along with its leaderboard usage data.',
+        'lb.notice.expired': 'Your leaderboard sign-in has expired. Sign in again.',
+        'lb.notice.loggedOut': 'Signed out of the leaderboard.',
+        'lb.notice.logoutUnconfirmed': 'Signed out on this device, but the server did not confirm that the session was revoked.',
+        'lb.notice.nicknameSaved': 'Nickname saved.',
+        'lb.notice.publicOff': 'You are now taking part anonymously.',
+        'lb.notice.publicOn': 'Your nickname is now public.',
+        'lb.notice.sessionChanged': 'Your leaderboard sign-in changed. Unsaved edits and open confirmations were discarded.',
+        'lb.notice.signedIn': 'Signed in to the leaderboard.',
+        'lb.period.all': 'All time',
+        'lb.period.month': 'This month',
+        'lb.period.today': 'Today',
+        'lb.period.week': 'This week',
+        'lb.period.yesterday': 'Yesterday',
+        'lb.rank.none': 'No usage or rank for this period',
+        'lb.rank.noneHint': 'Only EAC chats started after you joined count. The leaderboard updates with a delay of about 30 seconds.',
+        'lb.rank.notPublic': 'Not public',
+        'lb.rank.notPublicHint': 'You are taking part anonymously. Make your nickname public to get a rank.',
+        'lb.rank.participants': 'of {n} ranked',
+        'lb.rank.requests': 'Requests',
+        'lb.rank.title': 'My rank · {period}',
+        'lb.rank.unavailable': 'Your rank is unavailable',
+        'lb.refresh': 'Refresh',
+        'lb.refreshing': 'Refreshing',
+        'lb.scope.collect': 'If you take part, the server collects your usage of the OFM free EAC channel for ranking. You can stay anonymous.',
+        'lb.scope.leave': 'If you stop taking part, your data is no longer counted and you drop off the leaderboard.',
+        'lb.scope.never': 'Usage of other channels is not collected. Your local ledger and chat content are never uploaded.',
+        'lb.scope.public': 'If you go public, the leaderboard can show your nickname, tokens, requests, top public model, channel and rank trend, depending on what the service returns.',
+        'lb.scope.title': 'What is counted',
+        'lb.sub': 'EAC free-channel usage, ranked from server-side totals.',
+        'lb.tabs.period': 'Period',
+        'lb.title': 'Usage leaderboard',
+        'lb.trend.down': 'Down {n}',
+        'lb.trend.flat': 'No change',
+        'lb.trend.none': 'Nothing to compare',
+        'lb.trend.up': 'Up {n}',
+        'lb.unavailable.title': 'Leaderboard status is unavailable',
+        'lb.unit.tokens': 'tokens',
         'plugins.stats.counts': 'Likes {likes} · Downloads {downloads} · Weekly downloads {weekDownloads} · Weekly uses {weekUses} · Recommended {recommended} · Updated {updated} · External Magpie popularity {magpie} · {freshness}',
         'plugins.stats.cached': 'Cached data',
         'plugins.stats.live': 'Live data',
@@ -1662,7 +2094,7 @@ window.__ModuleLoader__.load({
         'eac.waiting': 'The authorization page is open; if the browser did not come up, visit the address below to finish. This page confirms automatically.',
         'eac.copy': 'Copy link',
         'eac.copied': 'Copied',
-        'eac.done': 'Authorized as @{login} — EAC models are unlocked.',
+        'eac.done': 'Signed in as @{login}.',
         'eac.needStar': 'Signed in as @{login}, but the repository is not starred yet. Star it, then press "I starred it — check again" on the authorization page.',
         'eac.expired': 'This login attempt timed out; please start again.',
         'eac.sessionExpired': 'The login link is no longer valid (the server does not know it) — please start the GitHub login again.',
@@ -1670,6 +2102,10 @@ window.__ModuleLoader__.load({
         'eac.startFailed': 'Could not start the login ({reason}).',
         'eac.bindingUnavailable': 'The login gateway did not confirm secure binding. Ask the administrator to upgrade the gateway first or, if already upgraded, check that the reverse proxy preserves the binding response header.',
         'eac.loggedIn': 'Authorized: @{login} · last checked {when}',
+        'eac.localAccount': 'Local account: @{login}',
+        'eac.logoutFailed': 'Could not confirm sign-out ({reason}).',
+        'eac.logoutFailedRetry': 'Could not confirm sign-out. Please try again.',
+        'eac.network.previousFailure': 'the connection failed during that attempt',
         'eac.recheck': 'Check again',
         'eac.logout': 'Sign out',
         'eac.starUnknown': 'Star status unverified',
@@ -1708,6 +2144,10 @@ window.__ModuleLoader__.load({
         'eac.network.authRequired': 'Authorization is required. Start GitHub login again.',
         'eac.network.forbidden': 'The gateway refused access (HTTP 403). Check authorization and the selected outlet, then open diagnostics and retry.',
         'eac.network.invalid': 'The gateway returned an invalid response. Retry; if it persists, ask the administrator to check the gateway and reverse proxy.',
+        'eac.network.timeout': 'Gateway verification timed out. Try again.',
+        'eac.network.interrupted': 'The connection was interrupted during verification. Try again.',
+        'eac.network.diagnosisFailed': 'Could not retrieve network diagnostics. Try again.',
+        'eac.network.systemProxy': 'Could not read the system proxy settings.',
         'eac.error.openCurrent': 'Open current authorization page',
         'eac.network.http': 'The gateway returned HTTP {status}. Retry later or open diagnostics.',
         'eac.noLane': 'The EAC co-paid lane is not unlocked in this composition, so GitHub authorization is unavailable.',
@@ -1983,14 +2423,18 @@ window.__ModuleLoader__.load({
         'updatePrompt.neverDone': 'Reminders muted for this version only. A future release will still prompt.',
         'updatePrompt.snoozeNote': 'Reminder settings apply only to v{latest}; a newer release will prompt again.',
         'nav.tab.free': 'Free models',
-        'nav.tab.eac': 'EAC models',
-        'nav.tab.channels': 'EAC router',
+        'nav.tab.eac': 'EAC free channels',
+        'nav.tab.channels': 'Channel accounts',
         'nav.tab.picks': 'Picks',
         'nav.group.models': 'Models',
         'nav.group.channels': 'Channels',
         'nav.group.tuning': 'Tuning',
         'nav.group.ops': 'Operations',
+        'nav.group.quota': 'Quota & usage',
+        'nav.group.agent': 'Agent workspace',
+        'nav.group.extensions': 'Extensions',
         'nav.group.about': 'About',
+        'nav.quickNav': 'Quick links',
         'nav.menu': 'Navigation',
         'nav.cmdPlaceholder': 'Jump to a page or group…',
         'nav.cmdEmpty': 'No matching page',
@@ -1999,9 +2443,20 @@ window.__ModuleLoader__.load({
         'star.cta': 'Star',
         'star.title': 'Star this repository on GitHub',
         'picks.title': 'Recommended projects',
-        'picks.sub': 'A set of open-source projects by the same author: bringing the agent to a native desktop, keeping hundreds of plugins working together, and keeping video and design work on this machine. If they are useful, a star is the thanks they understand.',
-        'picks.foot': 'A star is the only payslip an open-source project gets — it decides how much more time the author can spend. Every project here is free, open source and ad-free; one click is the most concrete support there is.',
+        'picks.sub': 'Open-source tools for working with agents, managing plugins, working on video and design projects locally, and freeing up disk space.',
+        'picks.foot': 'If a project helps you, give it a star on GitHub to support its developers.',
         'nav.tab.feedback': 'Feedback',
+        'nav.tab.community': 'Community',
+        'community.title': 'Join OFM Community',
+        'community.group': 'QQ Group (Chinese)',
+        'community.copy': 'Copy group ID',
+        'community.copied': 'Group ID copied',
+        'community.manual': 'Select the group ID and copy it manually.',
+        'community.open': 'Join in QQ',
+        'community.scan': 'Scan with QQ to join',
+        'community.hint': 'You can also search for the group ID in QQ. When the group fills up, we’ll post a new ID here.',
+        'community.chat': 'Join the chat',
+        'community.invite': 'Share tips with other OFM users',
         'fb.title': 'Feedback & wishes',
         'fb.sub': 'Report a problem, or tell us what you want to see',
         'fb.signIn': 'Sign in with GitHub',
@@ -2040,6 +2495,7 @@ window.__ModuleLoader__.load({
         'picks.getDesktop': 'Download',
         'picks.getPack': 'Install guide',
         'picks.getDesign': 'Install guide',
+        'picks.getAjk': 'Install guide',
         'picks.star': 'Star it',
         'picks.starHint': 'Open GitHub and star',
         'picks.desktop.badge': 'Desktop workbench',
@@ -2063,6 +2519,13 @@ window.__ModuleLoader__.load({
         'picks.design.tag2': 'Templates & design system',
         'picks.design.tag3': 'Native preview canvas',
         'picks.design.tag4': 'Real file export',
+        'picks.ajk.badge': 'Disk cleanup',
+        'picks.ajk.tagline': 'See which AI agents used your disk space before you clean up.',
+        'picks.ajk.body': 'Agent Junk Killer scans your machine for dependencies and build artifacts left by tools like Claude Code and Codex. Review disk usage and restore commands by project, then choose which unused files you can safely delete and rebuild later.',
+        'picks.ajk.tag1': 'Local scan',
+        'picks.ajk.tag2': 'Agent activity',
+        'picks.ajk.tag3': 'Cleanup preview',
+        'picks.ajk.tag4': 'Restore commands',
         'free.title': 'Free models',
         'free.sub': 'Anonymous free and Kilo models share this pool. Water shows the selectable share; measured availability is shown separately.',
         'nav.tab.extensions': 'OFM channel extensions',
@@ -2170,11 +2633,32 @@ window.__ModuleLoader__.load({
         'free.tankEmpty': 'No models have been discovered in this free pool.',
         'free.statHint': 'The five status counts add up to all anonymous free and Kilo models ({total}); listed but untested models are counted as not probed.',
         'free.sources': 'Anonymous free {anonymous} · Kilo {kilo}',
-        'eac.title': 'EAC models',
+        'eac.title': 'EAC free channels',
         'eac.sub': 'The desktop co-paid lane: unlocked by a GitHub login plus a star, independent of the free lane.',
         'eac.tankLabel': 'Co-paid pool pressure',
-        'chan.title': 'EAC router',
-        'chan.sub': 'Account channels',
+        'chan.title': 'Channels',
+        'chan.sub': 'Classic channels and native providers',
+        'chan.sourceClassic': 'Classic channels',
+        'chan.sourceNative': 'More channels',
+        'chan.sourceHint': 'Native channels come from the locked extension bundle. Accounts, models and quota are managed by the native host.',
+        'chan.filterKind': 'Channel type',
+        'chan.kindAccount': 'Account channels',
+        'chan.kindTool': 'Tool providers',
+        'chan.kindAll': 'All native channels',
+        'chan.manageOrder': 'Reorder and hide',
+        'chan.manageDone': 'Done',
+        'chan.showHidden': 'Show hidden',
+        'chan.selectedCount': '{n} selected',
+        'chan.moveTop': 'Move to top',
+        'chan.moveUp': 'Move up',
+        'chan.moveDown': 'Move down',
+        'chan.hide': 'Hide',
+        'chan.unhide': 'Unhide',
+        'chan.clearSelection': 'Clear selection',
+        'chan.select': 'Select channel',
+        'chan.manageNative': 'Manage native channels',
+        'chan.nativeAccounts': '{n} accounts',
+        'chan.nativeAuth': '{n} auth methods',
         'chan.backup.title': 'Account backup',
         'chan.backup.export': 'Export account backup',
         'chan.backup.import': 'Import account backup',
@@ -2299,6 +2783,23 @@ window.__ModuleLoader__.load({
         'chan.model.maxContextEnv': 'The DSH_TRAE_MAX_MODE environment variable controls this setting.',
         'chan.model.maxContextReadFailed': 'Could not load the Max setting. Reopen model settings to try again.',
         'chan.model.maxContextWriteFailed': 'Could not save the Max setting. Try again.',
+        'chan.model.agentV3': 'New task transport (Agent v3)',
+        'chan.model.agentV3Hint': 'Turn on to send TRAE chats through TRAE\'s new official task transport, which keeps working when the legacy transport returns 4011. Off by default.',
+        'chan.model.agentV3Env': 'The DSH_TRAE_AGENT_V3 environment variable controls this setting.',
+        'chan.model.agentV3ReadFailed': 'Could not load the task transport setting. Reopen model settings to try again.',
+        'chan.model.agentV3WriteFailed': 'Could not save the task transport setting. Try again.',
+        'chan.model.agentV5': 'Native v5 transport (Agent v5)',
+        'chan.model.agentV5Hint': 'Experimental: supported models use the official native v5 transport first, with tool discovery and long-context support. A request falls back to Agent v3 (if on) or the legacy transport only when the service does not support v5 and no output or usage has been produced. If you run into problems, turn this off at any time. Off by default.',
+        'chan.model.agentV5Env': 'The DSH_TRAE_AGENT_V5 environment variable controls this setting.',
+        'chan.model.agentV5ReadFailed': 'Could not load the v5 transport setting. Reopen model settings to try again.',
+        'chan.model.agentV5WriteFailed': 'Could not save the v5 transport setting. Try again.',
+        'chan.model.agentIncremental': 'Incremental sending (experimental)',
+        'chan.model.agentIncrementalHint': 'When on, Agent v3 sends only new messages, which saves credits, speeds up replies, and helps avoid error 4000105. If a conversation cannot continue safely, it moves to a new session and sends the full history. Off by default.',
+        'chan.model.agentIncrementalScope': 'Requires Agent v3. Requests that Agent v5 handles first do not use incremental sending. It works only in continuous text-only conversations that keep the same conversation ID. Conversations started through the standalone service or a gateway still send the full history by default when each turn uses a random conversation ID.',
+        'chan.model.agentIncrementalNeedsV3': 'Agent v3 is off, so incremental sending is not in effect. Turn on Agent v3 to change this setting.',
+        'chan.model.agentIncrementalEnv': 'The DSH_TRAE_AGENT_INCREMENTAL environment variable controls this setting.',
+        'chan.model.agentIncrementalReadFailed': 'Could not load the incremental sending setting. Reopen model settings to try again.',
+        'chan.model.agentIncrementalWriteFailed': 'Could not save the incremental sending setting. Try again.',
         'chan.model.allScope': 'Apply to all models in this channel only',
         'chan.model.snapshot': 'Model source: static catalog snapshot ({date}). Models, multipliers and free status may be outdated; reference only, not current prices or actual charges.',
         'chan.model.refreshUnavailable': 'Remote catalog refresh is unavailable. Check current models and pricing in the official Qoder client.',
@@ -2315,6 +2816,29 @@ window.__ModuleLoader__.load({
         'chan.confirm.delete': 'Remove account {name}? Its credential is deleted with it.',
         'chan.rpc.unavailable': 'This host exposes no connection service, so channel actions are unavailable.',
         'nav.tab.ledger': 'Dashboard',
+        'nav.tab.quota': 'Quota center',
+        'nav.tab.leaderboard': 'Usage leaderboard',
+        'quota.title': 'Quota center',
+        'quota.sub': 'Official quota, local usage, reset times and failures by provider and account. Different units are never added together.',
+        'quota.auto': 'Auto refresh',
+        'quota.autoOff': 'Auto refresh off',
+        'quota.auto5': 'Every 5 minutes',
+        'quota.auto15': 'Every 15 minutes',
+        'quota.auto30': 'Every 30 minutes',
+        'quota.auto60': 'Every hour',
+        'quota.refresh': 'Refresh all',
+        'quota.refreshing': 'Refreshing',
+        'quota.providers': 'Providers',
+        'quota.healthy': 'Healthy accounts',
+        'quota.near': 'Near exhaustion',
+        'quota.resets': 'Upcoming resets',
+        'quota.credits': 'Credit balance',
+        'quota.local': 'Local usage',
+        'quota.search': 'Search provider or account',
+        'quota.view': 'Quota view',
+        'quota.bars': 'Bars',
+        'quota.rings': 'Rings',
+        'quota.alerts': 'Quota alerts',
         'nav.tab.logs': 'Request log',
         'nav.tab.gateway': 'Gateway',
         'nav.tab.upgrade': 'Plugin upgrade',
@@ -2324,6 +2848,7 @@ window.__ModuleLoader__.load({
         'dash.today': 'Today',
         'dash.all': 'All time',
         'dash.refresh': 'Refresh',
+        'dash.error': 'Failed to load data',
         'dash.kpiToday': 'Tokens today',
         'dash.kpiScopeAll': 'Tokens in scope',
         'dash.kpiCumulative': 'Tokens all time',
@@ -2368,6 +2893,11 @@ window.__ModuleLoader__.load({
         'log.modelMix': 'Model mix',
         'log.unattributed': 'Unattributed',
         'logs.title': 'Request log',
+        'logs.routeTitle': 'Routing decisions',
+        'logs.routeHint': 'Accounts, policy and failure reasons actually attempted for each request. No credentials or bodies.',
+        'logs.routeEmpty': 'No routing decisions recorded yet.',
+        'logs.routeUnavailable': 'Routing decisions are temporarily unavailable.',
+        'logs.routeAttempts': 'attempts',
         'logs.sub': 'Every request in detail: result, duration, TTFT, speed and the token breakdown; hover a failed row for the reason.',
         'logs.auto': 'Refresh every 10 s',
         'logs.count': '{total} entries · {shown} on this page',
@@ -2446,6 +2976,8 @@ window.__ModuleLoader__.load({
         'chan.model.refreshKeptNoTime': 'Refresh did not apply; keeping previous data (no previous timestamp): {reason}',
         'nav.tab.aggregate': 'Aggregate',
         'nav.tab.workspace': 'Model workspace (magpie)',
+        'nav.tab.agents': 'Agents',
+        'nav.tab.profiles': 'Profiles',
         'engine.start': 'Open workspace',
         'engine.starting': 'Starting workspace…',
         'engine.failed': 'Workspace could not start',
@@ -2729,6 +3261,9 @@ window.__ModuleLoader__.load({
         'routing.strategy.smart': 'Smart selection',
         'routing.strategy.usage': 'Least used',
         'routing.strategy.pace': 'Weekly quota pace',
+        'routing.strategy.weight': 'Weighted',
+        'routing.weightHint': 'Distribute requests by weight: a higher weight serves more calls.',
+        'routing.weight': 'Weight',
         'routing.stickyLimit': 'Sticky turns',
         'routing.stickyHint': 'How many calls in a row one model serves before the rotation moves on.',
         'routing.members': 'Members (in order)',
@@ -2773,6 +3308,27 @@ window.__ModuleLoader__.load({
         'routing.channel.kilo': 'Kilo',
         'routing.channel.aggregate': 'Aggregate',
         'routing.channel.combo': 'Chain',
+        'gw.keysTitle': 'Gateway keys',
+        'gw.keysHint': 'Issue a separate key for each client with protocol scopes and an optional model allowlist. The secret is shown once.',
+        'gw.keysLabel': 'Label',
+        'gw.keysLabelPlaceholder': 'e.g. laptop / writing assistant',
+        'gw.keysModels': 'Model allowlist (optional, comma separated)',
+        'gw.keysCreate': 'Create key',
+        'gw.keysOnce': 'Copy this key now. It will not be shown again.',
+        'gw.keysName': 'Name',
+        'gw.keysScopes': 'Scopes',
+        'gw.keysModelsColumn': 'Models',
+        'gw.keysCreated': 'Created',
+        'gw.keysAllModels': 'All models',
+        'gw.keysRevoke': 'Revoke',
+        'gw.keysRevokeConfirm': 'Clients using this key stop working immediately. Continue?',
+        'gw.keysRpm': 'Requests / min',
+        'gw.keysTpm': 'Tokens / min',
+        'gw.keysConcurrency': 'Concurrency',
+        'gw.keysUnlimited': 'Unlimited',
+        'gw.keysLimits': 'Budget',
+        'gw.keysUsage': 'Usage',
+        'gw.keysNoUsage': 'No usage yet',
         'gw.clientsTitle': 'Connect a client',
         'gw.clientsHint': 'How the free lane\'s forward port (enabled under "Local forward" on the Free models page) plugs into each client: addresses and keys below are generated from the port that actually bound and the real key.',
         'gw.clientsOff': 'The forward port is off',
@@ -2850,6 +3406,161 @@ window.__ModuleLoader__.load({
         'guide.promptVision': 'Analyze the attached image and answer: [my question]. Describe visible facts first, then separate inferences and uncertainties. Say when text is illegible instead of guessing. Base code or action steps on what is actually visible.',
       },
       ru: {
+        'dash.error': 'Не удалось загрузить данные',
+        'lb.account.contribute': 'Участвовать в рейтинге',
+        'lb.account.contributeHint': 'Разрешить серверу собирать данные об использовании EAC для рейтинга.',
+        'lb.account.delete': 'Удалить учётную запись',
+        'lb.account.deleteHint': 'Удалить учётную запись и безвозвратно стереть все её данные в рейтинге.',
+        'lb.account.logout': 'Выйти',
+        'lb.account.member': 'Вход выполнен',
+        'lb.account.nickname': 'Псевдоним',
+        'lb.account.nicknameFormat': 'Уберите пробелы по краям, управляющие и невидимые символы, @, :// или www.',
+        'lb.account.nicknameHint': '2–24 символа, без пробелов по краям и без @, :// или www.',
+        'lb.account.nicknameKeep': 'Сначала отключите показ псевдонима, затем очистите его.',
+        'lb.account.nicknameLong': 'Не более 24 символов.',
+        'lb.account.nicknamePlaceholder': 'например, night-owl',
+        'lb.account.nicknameReserved': 'Этот псевдоним зарезервирован. Выберите другой.',
+        'lb.account.nicknameShort': 'Не менее 2 символов.',
+        'lb.account.public': 'Показывать псевдоним',
+        'lb.account.publicBlocked': 'Сначала включите участие и введите допустимый псевдоним.',
+        'lb.account.publicHint': 'Показывать псевдоним и место в рейтинге. Отключите, чтобы остаться анонимным.',
+        'lb.account.save': 'Сохранить псевдоним',
+        'lb.account.saving': 'Сохранение',
+        'lb.account.stateAnonymous': 'Анонимно',
+        'lb.account.stateOff': 'Не участвует',
+        'lb.account.statePublic': 'Публично',
+        'lb.account.title': 'Настройки участия',
+        'lb.auth.again': 'Получить новый код',
+        'lb.auth.cancel': 'Отменить вход',
+        'lb.auth.codeHint': 'Откройте GitHub, введите код и подтвердите. После возвращения страница продолжит сама.',
+        'lb.auth.codeLabel': 'Код входа',
+        'lb.auth.copied': 'Скопировано',
+        'lb.auth.copyCode': 'Скопировать код',
+        'lb.auth.copyFailed': 'Не удалось скопировать. Выделите код вручную.',
+        'lb.auth.denied': 'Вход отклонён в GitHub',
+        'lb.auth.deniedHint': 'Если это ошибка, получите новый код.',
+        'lb.auth.expired': 'Код истёк',
+        'lb.auth.expiredHint': 'Вход не подтвердили вовремя. Получите новый код.',
+        'lb.auth.failed': 'Вход не завершён',
+        'lb.auth.limited': 'Слишком много запросов. Продолжение через {n} с.',
+        'lb.auth.lost': 'Вход прерван',
+        'lb.auth.lostHint': 'Ожидавшийся вход завершён. Получите новый код.',
+        'lb.auth.open': 'Открыть GitHub',
+        'lb.auth.openFallback': 'Откройте в браузере github.com/login/device.',
+        'lb.auth.remaining': 'Осталось {time}',
+        'lb.auth.retrying': 'Нет связи. Повтор через {n} с.',
+        'lb.auth.sameAccount': 'Войдите с той же учётной записью GitHub, что и для EAC, иначе использование не засчитается вам.',
+        'lb.auth.security': 'Данные входа хранит локальный сервис, странице они не передаются.',
+        'lb.auth.signIn': 'Войти через GitHub',
+        'lb.auth.starting': 'Получение кода входа',
+        'lb.auth.waiting': 'Ожидание подтверждения в GitHub',
+        'lb.board.count': '{n} чел.',
+        'lb.board.emptyCopy': 'Показаны только участники с открытым псевдонимом.',
+        'lb.board.emptyTitle': 'За этот период нет публичных участников',
+        'lb.board.generated': 'Рейтинг сформирован {time}',
+        'lb.board.sub': 'По токенам, до 100 участников.',
+        'lb.board.title': 'Участники',
+        'lb.board.unavailable': 'Рейтинг недоступен',
+        'lb.col.contributor': 'Участник',
+        'lb.col.rank': 'Место',
+        'lb.col.requests': 'Запросы',
+        'lb.col.tokens': 'Токены',
+        'lb.col.topChannel': 'Канал',
+        'lb.col.topModel': 'Основная модель',
+        'lb.col.trend': 'Динамика',
+        'lb.common.cancel': 'Отмена',
+        'lb.common.dismiss': 'Скрыть сообщение',
+        'lb.common.retry': 'Повторить',
+        'lb.common.retryIn': 'Повтор через {n} с',
+        'lb.common.unknown': 'Без имени',
+        'lb.delete.busy': 'Удаление',
+        'lb.delete.changed': 'Вход в рейтинг изменился, поэтому ничего не удалено. Проверьте текущую учётную запись и подтвердите снова.',
+        'lb.delete.confirm': 'Удалить запись и данные',
+        'lb.delete.copy': 'Сервер удалит вашу учётную запись рейтинга и все данные об использовании. Отменить это нельзя. Статистика OFM на этом устройстве не изменится.',
+        'lb.delete.failed': 'Ничего не удалено. {reason}',
+        'lb.delete.title': 'Удалить учётную запись и безвозвратно стереть все её данные в рейтинге?',
+        'lb.delete.unconfirmed': 'Удаление не подтверждено. {reason}',
+        'lb.error.authCancel': 'Не удалось отменить вход.',
+        'lb.error.conflict': 'Вход или настройки только что изменились. Повторите.',
+        'lb.error.forbidden': 'Сначала включите участие.',
+        'lb.error.host': 'Приложение не разрешило запрос. Войдите в OFM или DSH снова и повторите.',
+        'lb.error.invalid': 'Сервис рейтинга не принял запрос.',
+        'lb.error.logout': 'Выход не выполнен.',
+        'lb.error.notFound': 'Сервис рейтинга это не поддерживает.',
+        'lb.error.rateLimited': 'Слишком много запросов. Повторите позже.',
+        'lb.error.server': 'Ответ сервиса: {message}',
+        'lb.error.settings': 'Настройки не сохранены.',
+        'lb.error.timeout': 'Время ожидания истекло. Повторите позже.',
+        'lb.error.unauthorized': 'Вход в рейтинг истёк. Войдите снова.',
+        'lb.error.unavailable': 'Сервис рейтинга недоступен. Повторите позже.',
+        'lb.error.unknown': 'Запрос не выполнен. Повторите позже.',
+        'lb.gate.copy': 'Рейтинг, ваше место и обзор доступны тем, кто вошёл и участвует.',
+        'lb.gate.title': 'Войдите, чтобы увидеть рейтинг',
+        'lb.hero.anonymous': 'Анонимные участники',
+        'lb.hero.channelShare': 'Каналы',
+        'lb.hero.generated': 'Данные сформированы {time}. Сутки по UTC+8',
+        'lb.hero.growth30d': 'Участники за 30 дней',
+        'lb.hero.growthAria': 'Участники за 30 дней: {values}',
+        'lb.hero.input': 'Входные',
+        'lb.hero.latest': 'Последний день: {n}',
+        'lb.hero.modelShare': 'Модели',
+        'lb.hero.noData': 'Нет данных',
+        'lb.hero.output': 'Выходные',
+        'lb.hero.public': 'Публичные участники',
+        'lb.hero.split': 'Вход и выход',
+        'lb.hero.title': 'Обзор использования',
+        'lb.hero.todayTokens': 'Токенов сегодня',
+        'lb.hero.trend7d': 'Токены за 7 дней',
+        'lb.hero.trendAria': 'Токены за 7 дней: {values}',
+        'lb.hero.unavailable': 'Обзор недоступен',
+        'lb.join.action': 'Участвовать',
+        'lb.join.copy': 'Включите участие, чтобы увидеть рейтинг, своё место и обзор. Вы остаётесь анонимны, пока не откроете псевдоним.',
+        'lb.join.title': 'Вы пока не участвуете',
+        'lb.join.wait': 'Шлюзу нужно около 30 секунд. Диалоги через EAC, начатые после этого, засчитываются вам.',
+        'lb.loading.board': 'Загрузка рейтинга',
+        'lb.loading.overview': 'Загрузка обзора',
+        'lb.loading.rank': 'Загрузка вашего места',
+        'lb.loading.status': 'Загрузка состояния входа',
+        'lb.notice.contributeOff': 'Участие отключено. Новое использование не учитывается, вы исчезнете из рейтинга.',
+        'lb.notice.contributeOn': 'Участие включено. Шлюзу нужно около 30 секунд, чтобы это учесть. Подождите немного и начните диалог через EAC, тогда использование засчитается вам.',
+        'lb.notice.deleted': 'Учётная запись и её данные в рейтинге удалены.',
+        'lb.notice.expired': 'Вход в рейтинг истёк. Войдите снова.',
+        'lb.notice.loggedOut': 'Вы вышли из рейтинга.',
+        'lb.notice.logoutUnconfirmed': 'На этом устройстве выход выполнен, но сервер не подтвердил отзыв сеанса.',
+        'lb.notice.nicknameSaved': 'Псевдоним сохранён.',
+        'lb.notice.publicOff': 'Теперь вы участвуете анонимно.',
+        'lb.notice.publicOn': 'Ваш псевдоним теперь виден всем.',
+        'lb.notice.sessionChanged': 'Вход в рейтинг изменился. Несохранённые правки и открытые подтверждения отменены.',
+        'lb.notice.signedIn': 'Вы вошли в рейтинг.',
+        'lb.period.all': 'За всё время',
+        'lb.period.month': 'Этот месяц',
+        'lb.period.today': 'Сегодня',
+        'lb.period.week': 'Эта неделя',
+        'lb.period.yesterday': 'Вчера',
+        'lb.rank.none': 'За этот период нет данных или места',
+        'lb.rank.noneHint': 'Учитываются только диалоги через EAC после включения участия. Рейтинг обновляется с задержкой около 30 секунд.',
+        'lb.rank.notPublic': 'Не показано',
+        'lb.rank.notPublicHint': 'Вы участвуете анонимно. Откройте псевдоним, чтобы получить место.',
+        'lb.rank.participants': 'из {n} участников',
+        'lb.rank.requests': 'Запросы',
+        'lb.rank.title': 'Моё место · {period}',
+        'lb.rank.unavailable': 'Ваше место недоступно',
+        'lb.refresh': 'Обновить',
+        'lb.refreshing': 'Обновление',
+        'lb.scope.collect': 'При участии сервер собирает данные о вашем использовании бесплатного канала EAC в OFM для рейтинга. Можно остаться анонимным.',
+        'lb.scope.leave': 'Если отключить участие, данные больше не учитываются и вы исчезаете из рейтинга.',
+        'lb.scope.never': 'Использование других каналов не собирается. Локальный журнал и содержание диалогов не отправляются.',
+        'lb.scope.public': 'Если открыть профиль, рейтинг может показать псевдоним, токены, запросы, основную публичную модель, канал и динамику места, в зависимости от ответа сервиса.',
+        'lb.scope.title': 'Что учитывается',
+        'lb.sub': 'Использование бесплатного канала EAC по данным сервера.',
+        'lb.tabs.period': 'Период',
+        'lb.title': 'Рейтинг использования',
+        'lb.trend.down': 'Ниже на {n}',
+        'lb.trend.flat': 'Без изменений',
+        'lb.trend.none': 'Не с чем сравнить',
+        'lb.trend.up': 'Выше на {n}',
+        'lb.unavailable.title': 'Состояние рейтинга недоступно',
+        'lb.unit.tokens': 'токенов',
         'plugins.stats.counts': 'Нравится {likes} · Загрузки {downloads} · Загрузки за неделю {weekDownloads} · Использования за неделю {weekUses} · Рекомендации {recommended} · Обновления {updated} · Популярность Magpie {magpie} · {freshness}',
         'plugins.stats.cached': 'Данные из кэша',
         'plugins.stats.live': 'Актуальные данные',
@@ -3069,7 +3780,7 @@ window.__ModuleLoader__.load({
         'eac.waiting': 'Страница авторизации открыта; если браузер не открылся, перейдите по адресу ниже, чтобы завершить. Эта страница подтвердит всё автоматически.',
         'eac.copy': 'Копировать ссылку',
         'eac.copied': 'Скопировано',
-        'eac.done': 'Авторизовано как @{login} — модели EAC разблокированы.',
+        'eac.done': 'Выполнен вход как @{login}.',
         'eac.needStar': 'Вход выполнен как @{login}, но у репозитория ещё нет звезды. Поставьте звезду, затем нажмите «Звезда поставлена — проверить снова» на странице авторизации.',
         'eac.expired': 'Попытка входа истекла; начните заново.',
         'eac.sessionExpired': 'Ссылка для входа больше не действительна (сервер её не знает) — начните вход через GitHub заново.',
@@ -3077,6 +3788,10 @@ window.__ModuleLoader__.load({
         'eac.startFailed': 'Не удалось начать вход ({reason}).',
         'eac.bindingUnavailable': 'Шлюз входа не подтвердил безопасную привязку. Попросите администратора обновить шлюз или, если он уже обновлён, проверить, передаёт ли обратный прокси заголовок привязки в ответе.',
         'eac.loggedIn': 'Авторизовано: @{login} · последняя проверка {when}',
+        'eac.localAccount': 'Локальная учётная запись: @{login}',
+        'eac.logoutFailed': 'Не удалось подтвердить выход ({reason}).',
+        'eac.logoutFailedRetry': 'Не удалось подтвердить выход. Попробуйте ещё раз.',
+        'eac.network.previousFailure': 'во время этой попытки произошёл сбой соединения',
         'eac.recheck': 'Проверить снова',
         'eac.logout': 'Выйти',
         'eac.starUnknown': 'Статус звезды не проверен',
@@ -3115,6 +3830,10 @@ window.__ModuleLoader__.load({
         'eac.network.authRequired': 'Требуется авторизация. Запустите вход через GitHub заново.',
         'eac.network.forbidden': 'Шлюз отказал в доступе (HTTP 403). Проверьте авторизацию и выбранный выход, откройте диагностику и повторите попытку.',
         'eac.network.invalid': 'Некорректный ответ шлюза. Повторите попытку; если ошибка остаётся, попросите администратора проверить шлюз и обратный прокси.',
+        'eac.network.timeout': 'Время проверки шлюза истекло. Повторите попытку.',
+        'eac.network.interrupted': 'Соединение прервано во время проверки. Повторите попытку.',
+        'eac.network.diagnosisFailed': 'Не удалось получить результаты диагностики сети. Повторите попытку.',
+        'eac.network.systemProxy': 'Не удалось прочитать настройки системного прокси.',
         'eac.error.openCurrent': 'Открыть текущую страницу авторизации',
         'eac.network.http': 'Шлюз вернул HTTP {status}. Повторите позже или откройте диагностику.',
         'eac.noLane': 'В этой конфигурации канал EAC с совместной оплатой не разблокирован, поэтому авторизация через GitHub недоступна.',
@@ -3398,17 +4117,32 @@ window.__ModuleLoader__.load({
         'nav.group.channels': 'Каналы',
         'nav.group.tuning': 'Настройка',
         'nav.group.ops': 'Эксплуатация',
+        'nav.group.quota': 'Квоты',
+        'nav.group.agent': 'Рабочая область агентов',
+        'nav.group.extensions': 'Расширения',
         'nav.group.about': 'О плагине',
+        'nav.quickNav': 'Быстрые ссылки',
         'nav.tab.free': 'Бесплатные модели',
-        'nav.tab.eac': 'Модели EAC',
-        'nav.tab.channels': 'Каналы EAC',
+        'nav.tab.eac': 'Бесплатные каналы EAC',
+        'nav.tab.channels': 'Аккаунты каналов',
         'nav.tab.picks': 'Подборка',
         'star.cta': 'Поставить звезду',
         'star.title': 'Поставить звезду репозиторию на GitHub',
         'picks.title': 'Рекомендуемые проекты',
-        'picks.sub': 'Несколько open-source проектов одного автора: агент в нативном десктопе, сотни плагинов, работающих вместе, и работа с видео и дизайном прямо на этой машине. Если они полезны, звезда — та благодарность, которую они понимают.',
-        'picks.foot': 'Звезда — единственная зарплата open-source проекта: она решает, сколько ещё времени автор сможет уделить работе. Все проекты здесь бесплатны, открыты и без рекламы; один клик — самая конкретная поддержка.',
+        'picks.sub': 'Инструменты с открытым кодом для работы с агентами, управления плагинами, локального монтажа видео, дизайна и очистки диска.',
+        'picks.foot': 'Если проект вам пригодился, поддержите разработчиков звёздочкой на GitHub.',
         'nav.tab.feedback': 'Обратная связь',
+        'nav.tab.community': 'Сообщество',
+        'community.title': 'Присоединиться к сообществу OFM',
+        'community.group': 'QQ Group (Chinese)',
+        'community.copy': 'Скопировать номер',
+        'community.copied': 'Номер скопирован',
+        'community.manual': 'Выделите и скопируйте номер вручную.',
+        'community.open': 'Открыть в QQ',
+        'community.scan': 'Отсканируйте код в QQ',
+        'community.hint': 'Группу также можно найти в QQ по номеру. Когда она заполнится, здесь появится новый номер.',
+        'community.chat': 'Вступить в чат',
+        'community.invite': 'Обсудите OFM с другими пользователями',
         'fb.title': 'Обратная связь и пожелания',
         'fb.sub': 'Сообщить о проблеме или рассказать, что хотелось бы видеть',
         'fb.signIn': 'Войти через GitHub',
@@ -3447,6 +4181,7 @@ window.__ModuleLoader__.load({
         'picks.getDesktop': 'Скачать',
         'picks.getPack': 'Как установить',
         'picks.getDesign': 'Как установить',
+        'picks.getAjk': 'Как установить',
         'picks.star': 'Поставить звезду',
         'picks.starHint': 'Открыть GitHub и поставить звезду',
         'picks.desktop.badge': 'Десктопная рабочая среда',
@@ -3470,6 +4205,13 @@ window.__ModuleLoader__.load({
         'picks.design.tag2': 'Шаблоны и дизайн-система',
         'picks.design.tag3': 'Нативный холст предпросмотра',
         'picks.design.tag4': 'Экспорт в файлы',
+        'picks.ajk.badge': 'Очистка диска',
+        'picks.ajk.tagline': 'Узнайте, какие ИИ-агенты заняли место на диске и что можно удалить.',
+        'picks.ajk.body': 'Agent Junk Killer находит на компьютере зависимости и результаты сборки, оставленные Claude Code, Codex и другими агентами. По каждому проекту видно, сколько места занято и как восстановить файлы. Проверьте список и подтвердите удаление ненужных файлов, которые можно создать заново.',
+        'picks.ajk.tag1': 'Локальный поиск',
+        'picks.ajk.tag2': 'Источник файлов',
+        'picks.ajk.tag3': 'Предпросмотр',
+        'picks.ajk.tag4': 'Восстановление',
         'free.title': 'Бесплатные модели',
         'free.sub': 'Анонимные бесплатные модели и модели Kilo делят этот пул. Вода показывает долю, доступную для выбора; измеренная доступность показана отдельно.',
         'nav.tab.extensions': 'Расширения каналов OFM',
@@ -3577,11 +4319,32 @@ window.__ModuleLoader__.load({
         'free.tankEmpty': 'В этом бесплатном пуле модели не обнаружены.',
         'free.statHint': 'Пять счётчиков статусов в сумме дают все анонимные бесплатные модели и модели Kilo ({total}); модели из списка без проверки считаются непроверенными.',
         'free.sources': 'Анонимные бесплатные {anonymous} · Kilo {kilo}',
-        'eac.title': 'Модели EAC',
+        'eac.title': 'Бесплатные каналы EAC',
         'eac.sub': 'Канал с совместной оплатой в десктопе: открывается входом через GitHub и звездой, не зависит от бесплатного канала.',
         'eac.tankLabel': 'Нагрузка пула с совместной оплатой',
-        'chan.title': 'Каналы EAC',
-        'chan.sub': 'Каналы аккаунтов',
+        'chan.title': 'Каналы',
+        'chan.sub': 'Классические каналы и нативные провайдеры',
+        'chan.sourceClassic': 'Классические каналы',
+        'chan.sourceNative': 'Больше каналов',
+        'chan.sourceHint': 'Нативные каналы берутся из закреплённого пакета расширений; аккаунтами, моделями и квотами управляет нативный хост.',
+        'chan.filterKind': 'Тип канала',
+        'chan.kindAccount': 'Каналы аккаунтов',
+        'chan.kindTool': 'Провайдеры инструментов',
+        'chan.kindAll': 'Все нативные каналы',
+        'chan.manageOrder': 'Порядок и скрытие',
+        'chan.manageDone': 'Готово',
+        'chan.showHidden': 'Показать скрытые',
+        'chan.selectedCount': 'Выбрано: {n}',
+        'chan.moveTop': 'Наверх',
+        'chan.moveUp': 'Вверх',
+        'chan.moveDown': 'Вниз',
+        'chan.hide': 'Скрыть',
+        'chan.unhide': 'Показать',
+        'chan.clearSelection': 'Сбросить выбор',
+        'chan.select': 'Выбрать канал',
+        'chan.manageNative': 'Управлять нативными каналами',
+        'chan.nativeAccounts': 'Аккаунтов: {n}',
+        'chan.nativeAuth': 'Способов входа: {n}',
         'chan.backup.title': 'Резервная копия аккаунтов',
         'chan.backup.export': 'Экспорт резервной копии',
         'chan.backup.import': 'Импорт резервной копии',
@@ -3706,6 +4469,23 @@ window.__ModuleLoader__.load({
         'chan.model.maxContextEnv': 'Эта настройка управляется переменной среды DSH_TRAE_MAX_MODE.',
         'chan.model.maxContextReadFailed': 'Не удалось загрузить настройку Max. Откройте настройки моделей заново.',
         'chan.model.maxContextWriteFailed': 'Не удалось сохранить настройку Max. Повторите попытку.',
+        'chan.model.agentV3': 'Новый транспорт задач (Agent v3)',
+        'chan.model.agentV3Hint': 'Включает отправку запросов TRAE через новый официальный транспорт задач, который работает, когда старый транспорт возвращает 4011. По умолчанию выключено.',
+        'chan.model.agentV3Env': 'Эта настройка управляется переменной среды DSH_TRAE_AGENT_V3.',
+        'chan.model.agentV3ReadFailed': 'Не удалось загрузить настройку транспорта задач. Откройте настройки моделей заново.',
+        'chan.model.agentV3WriteFailed': 'Не удалось сохранить настройку транспорта задач. Повторите попытку.',
+        'chan.model.agentV5': 'Нативный транспорт v5 (Agent v5)',
+        'chan.model.agentV5Hint': 'Экспериментально: поддерживаемые модели сначала используют официальный нативный транспорт v5 с поиском инструментов и длинным контекстом. Запрос переключается на Agent v3 (если он включён) или старый транспорт, только если сервис не поддерживает v5, а ответа и расхода ещё не было. При проблемах эту настройку можно выключить в любой момент. По умолчанию выключено.',
+        'chan.model.agentV5Env': 'Эта настройка управляется переменной среды DSH_TRAE_AGENT_V5.',
+        'chan.model.agentV5ReadFailed': 'Не удалось загрузить настройку транспорта v5. Откройте настройки моделей заново.',
+        'chan.model.agentV5WriteFailed': 'Не удалось сохранить настройку транспорта v5. Повторите попытку.',
+        'chan.model.agentIncremental': 'Инкрементальная отправка (экспериментально)',
+        'chan.model.agentIncrementalHint': 'При включении Agent v3 отправляет только новые сообщения: это экономит кредиты, ускоряет ответы и помогает избежать ошибки 4000105. Если безопасно продолжить диалог нельзя, создаётся новый сеанс с полной отправкой истории. По умолчанию выключено.',
+        'chan.model.agentIncrementalScope': 'Требуется Agent v3. Запросы, которые в первую очередь обрабатывает Agent v5, не используют инкрементальную отправку. Она действует только в непрерывных текстовых диалогах с постоянным ID диалога. Если диалог идёт через автономную службу или шлюз и каждый ход получает случайный ID, по умолчанию по-прежнему отправляется вся история.',
+        'chan.model.agentIncrementalNeedsV3': 'Agent v3 выключен, поэтому инкрементальная отправка сейчас не действует. Чтобы изменить эту настройку, включите Agent v3.',
+        'chan.model.agentIncrementalEnv': 'Эта настройка управляется переменной среды DSH_TRAE_AGENT_INCREMENTAL.',
+        'chan.model.agentIncrementalReadFailed': 'Не удалось загрузить настройку инкрементальной отправки. Откройте настройки моделей заново.',
+        'chan.model.agentIncrementalWriteFailed': 'Не удалось сохранить настройку инкрементальной отправки. Повторите попытку.',
         'chan.model.allScope': 'Применить ко всем моделям этого канала',
         'chan.model.snapshot': 'Источник моделей: статический снимок каталога ({date}). Модели, множители и бесплатный статус могли устареть — это справка, а не текущие цены и не фактические списания.',
         'chan.model.refreshUnavailable': 'Обновление сейчас недоступно. Проверьте модели и цены в официальном клиенте Qoder.',
@@ -3722,6 +4502,29 @@ window.__ModuleLoader__.load({
         'chan.confirm.delete': 'Удалить аккаунт {name}? Вместе с ним удалится его ключ доступа.',
         'chan.rpc.unavailable': 'Этот хост не предоставляет сервис подключений, поэтому действия с каналами недоступны.',
         'nav.tab.ledger': 'Панель',
+        'nav.tab.quota': 'Центр квот',
+        'nav.tab.leaderboard': 'Рейтинг использования',
+        'quota.title': 'Центр квот',
+        'quota.sub': 'Официальные квоты, локальный расход, сбросы и ошибки по провайдерам и аккаунтам.',
+        'quota.auto': 'Автообновление',
+        'quota.autoOff': 'Выключено',
+        'quota.auto5': 'Каждые 5 минут',
+        'quota.auto15': 'Каждые 15 минут',
+        'quota.auto30': 'Каждые 30 минут',
+        'quota.auto60': 'Каждый час',
+        'quota.refresh': 'Обновить всё',
+        'quota.refreshing': 'Обновление',
+        'quota.providers': 'Провайдеры',
+        'quota.healthy': 'Нормальные',
+        'quota.near': 'Почти исчерпаны',
+        'quota.resets': 'Скоро сброс',
+        'quota.credits': 'Баланс',
+        'quota.local': 'Локальный расход',
+        'quota.search': 'Поиск',
+        'quota.view': 'Вид',
+        'quota.bars': 'Полосы',
+        'quota.rings': 'Кольца',
+        'quota.alerts': 'Оповещения',
         'nav.tab.logs': 'Журнал запросов',
         'nav.tab.gateway': 'Шлюз',
         'nav.tab.upgrade': 'Обновление плагина',
@@ -3775,6 +4578,11 @@ window.__ModuleLoader__.load({
         'log.modelMix': 'Состав моделей',
         'log.unattributed': 'Без привязки',
         'logs.title': 'Журнал запросов',
+        'logs.routeTitle': 'Маршрутизация',
+        'logs.routeHint': 'Фактические попытки аккаунтов, политика и причины ошибок.',
+        'logs.routeEmpty': 'Записей пока нет.',
+        'logs.routeUnavailable': 'Данные маршрутизации недоступны.',
+        'logs.routeAttempts': 'попыток',
         'logs.sub': 'Каждый запрос в деталях: результат, длительность, TTFT, скорость и разбивка по токенам; причина видна при наведении на неудачную строку.',
         'logs.auto': 'Обновлять каждые 10 с',
         'logs.count': '{total} записей · {shown} на этой странице',
@@ -3853,6 +4661,8 @@ window.__ModuleLoader__.load({
         'chan.model.refreshKeptNoTime': 'Обновление не применено, используются прежние данные (время неизвестно): {reason}',
         'nav.tab.aggregate': 'Агрегированный канал',
         'nav.tab.workspace': 'Рабочая область моделей (magpie)',
+        'nav.tab.agents': 'Агенты',
+        'nav.tab.profiles': 'Профили',
         'engine.start': 'Открыть рабочую область',
         'engine.starting': 'Запуск рабочей области…',
         'engine.failed': 'Не удалось запустить рабочую область',
@@ -4136,6 +4946,9 @@ window.__ModuleLoader__.load({
         'routing.strategy.smart': 'Умный выбор',
         'routing.strategy.usage': 'Наименее используемая',
         'routing.strategy.pace': 'Темп недельной квоты',
+        'routing.strategy.weight': 'По весам',
+        'routing.weightHint': 'Распределяет запросы по весам: чем выше вес, тем больше запросов.',
+        'routing.weight': 'Вес',
         'routing.stickyLimit': 'Число ходов подряд',
         'routing.stickyHint': 'Сколько запросов подряд обслуживает одна модель, прежде чем ротация перейдёт дальше.',
         'routing.members': 'Участники (по порядку)',
@@ -4180,6 +4993,27 @@ window.__ModuleLoader__.load({
         'routing.channel.kilo': 'Kilo',
         'routing.channel.aggregate': 'Агрегатор',
         'routing.channel.combo': 'Цепочка',
+        'gw.keysTitle': 'Ключи шлюза',
+        'gw.keysHint': 'Отдельный ключ для каждого клиента с ограничением протоколов и моделей.',
+        'gw.keysLabel': 'Название',
+        'gw.keysLabelPlaceholder': 'например, ноутбук',
+        'gw.keysModels': 'Список моделей (необязательно)',
+        'gw.keysCreate': 'Создать ключ',
+        'gw.keysOnce': 'Скопируйте ключ сейчас, позже он не будет показан.',
+        'gw.keysName': 'Название',
+        'gw.keysScopes': 'Права',
+        'gw.keysModelsColumn': 'Модели',
+        'gw.keysCreated': 'Создан',
+        'gw.keysAllModels': 'Все модели',
+        'gw.keysRevoke': 'Отозвать',
+        'gw.keysRevokeConfirm': 'Клиенты с этим ключом сразу перестанут работать. Продолжить?',
+        'gw.keysRpm': 'Запросов в минуту',
+        'gw.keysTpm': 'Токенов в минуту',
+        'gw.keysConcurrency': 'Параллельно',
+        'gw.keysUnlimited': 'Без ограничений',
+        'gw.keysLimits': 'Бюджет',
+        'gw.keysUsage': 'Использование',
+        'gw.keysNoUsage': 'Пока нет записей',
         'gw.clientsTitle': 'Подключить клиент',
         'gw.clientsHint': 'Как порт переадресации бесплатного канала (включается в разделе «Локальная переадресация» на странице бесплатных моделей) подключается к каждому клиенту: адреса и ключи ниже сгенерированы по фактически занятому порту и реальному ключу.',
         'gw.clientsOff': 'Порт переадресации выключен',
@@ -4336,6 +5170,16 @@ window.__ModuleLoader__.load({
 .ofm_tag.fast{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent);font-weight:650}
 .ofm_card.pinned{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 42%,var(--dsw-alias-border-l2));box-shadow:inset 0 1px 0 rgb(255 255 255 / 6%),0 2px 6px color-mix(in srgb,var(--dsw-alias-state-error-primary) 14%,transparent),0 6px 18px color-mix(in srgb,var(--dsw-alias-state-error-primary) 8%,transparent)}
 .ofm_card.pinned:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 62%,var(--dsw-alias-border-l2))}
+.ofm_channel{gap:10px}
+.ofm_channelhead{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.ofm_channelhead>strong{min-width:0;overflow-wrap:anywhere;font-size:13px;font-weight:600}
+.ofm_chansel{flex:none;width:18px;height:18px;accent-color:var(--dsw-alias-state-business-primary)}
+.ofm_chanmanage{flex-wrap:wrap;gap:8px;padding:6px 0;border-bottom:1px solid var(--dsw-alias-border-l2)}
+.ofm_chanmanage label{display:inline-flex;align-items:center;gap:5px}
+.ofm_chanhide{padding:4px 8px;min-height:24px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.ofm_channel[data-hidden="true"]{opacity:.58}
+.ofm_quicknav{flex-wrap:wrap;gap:6px;padding:2px 0 6px}
+.ofm_quicknav .ofm_note{margin-right:4px}
 .ofm_metrics{display:flex;gap:12px;font-size:11px;color:var(--dsw-alias-label-tertiary);flex-wrap:wrap}
 .ofm_metrics b{color:var(--dsw-alias-label-secondary);font-weight:600;font-variant-numeric:tabular-nums}
 /* ══ 性能条（复刻站点模型广场：成功率柱 + 延迟 + 吞吐 + 详情） ═════════ */
@@ -4456,6 +5300,7 @@ window.__ModuleLoader__.load({
 .ofm_switch[aria-checked="true"] i::after{transform:translateX(16px);background:#fff}
 .ofm_switch[aria-checked="true"]:active i::after{transform:translateX(13px)}
 .ofm_switch:focus-visible i{box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-business-primary) 22%,transparent)}
+.ofm_switchlocked .ofm_switch{opacity:.45;cursor:not-allowed}
 .ofm_mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;padding:7px 10px;border-radius:9px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);overflow-x:auto;white-space:pre;color:var(--dsw-alias-label-secondary)}
 /* ══ 提示条 ════════════════════════════════════════════════════════════ */
 .ofm_callout{display:flex;gap:9px;padding:10px 12px;border-radius:11px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warning-primary,#f0a441) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-warning-primary,#f0a441) 9%,transparent);font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-primary)}
@@ -4498,7 +5343,7 @@ window.__ModuleLoader__.load({
 .ofm_disclaimersec:first-of-type{border-top:0;padding-top:0}
 .ofm_disclaimersec h3{margin:0;font-size:13px;font-weight:660;color:var(--dsw-alias-label-primary)}
 .ofm_disclaimer{width:min(640px,92vw)}
-.ofm_shellfoot{display:flex;justify-content:center;padding:6px 0 2px}
+.ofm_shellfoot{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:6px 0 2px}
 .ofm_linkbtn{appearance:none;background:none;border:0;padding:2px 6px;font:inherit;font-size:11.5px;color:var(--dsw-alias-label-tertiary);cursor:pointer;border-radius:6px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
 .ofm_linkbtn:hover{color:var(--dsw-alias-label-secondary)}
 .ofm_kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
@@ -5785,6 +6630,21 @@ html[data-ofm-quality="low"] .ofm_updateprompt *::after{animation:none!important
 /* 设备码：等宽大字号 + 字距，用户要照着念到另一个窗口里 */
 .ofm_fbcode{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .ofm_fbcodeval{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:26px;font-weight:700;letter-spacing:.16em;line-height:1.2;padding:10px 16px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 70%,transparent);color:var(--dsw-alias-label-primary);user-select:all}
+.ofm_community_card{appearance:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:14px 16px;font:inherit;text-align:left;cursor:pointer;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.ofm_community_card:hover{background:var(--dsw-alias-bg-layer-3)}
+.ofm_community_card span:first-of-type{flex:1 1 160px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.ofm_root .ofm_community{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;max-width:640px}
+.ofm_community_info{display:flex;flex-direction:column;align-items:flex-start;gap:10px;flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.ofm_community_info strong{font-size:18px}
+.ofm_community_info code{font-size:16px;user-select:all}
+.ofm_community_info [role=status]{font-size:12px}
+.ofm_community_info [role=status]:empty{display:none}
+.ofm_community_info a.ofm_btn{text-decoration:none}
+.ofm_root .ofm_community_info a.ofm_btn.primary{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-1);border-color:transparent}
+.ofm_community_info a:not(.ofm_btn){color:var(--dsw-alias-state-business-primary);font-size:12px}
+.ofm_community figure{margin:0 auto;text-align:center}
+.ofm_community figure svg{display:block;border-radius:10px;margin-bottom:6px}
+@media(max-width:560px){.ofm_community figure{display:none}}
 .ofm_fbgate{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .ofm_fbgate h3{margin:0;font-size:15px;font-weight:650;color:var(--dsw-alias-label-primary)}
 .ofm_fbform{display:flex;flex-direction:column;gap:12px}
@@ -6973,6 +7833,132 @@ html[data-ofm-quality="low"] .ofm_root::before{content:none!important}
   .ofm_root .ofm_cmdscrim,.ofm_root .ofm_cmdscrim *{animation:none!important;transition:none!important}
   .ofm_root :is(.ofm_bubble,.ofm_fish,.ofm_tankrays,.ofm_recoglow,.ofm_recostarring){display:none!important}
 }
+.ofm_quota .ofm_quota_metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:16px 0}
+.ofm_quota_metric{display:grid;gap:4px;padding:13px 14px;min-height:88px}
+.ofm_quota_metric span,.ofm_quota_metric small{color:var(--dsw-alias-label-secondary);font-size:12px}
+.ofm_quota_metric strong{font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ofm_quota_alerts{display:grid;gap:8px;margin:12px 0}
+.ofm_quota_sectionhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.ofm_quota_sectionhead h3,.ofm_quota_sectionhead h4{margin:0}
+.ofm_quota_alertlist{display:flex;flex-wrap:wrap;gap:8px}
+.ofm_quota_alert{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-layer-2);font-size:12px}
+.ofm_quota_layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.ofm_quota_layout:has(.ofm_quota_detail){grid-template-columns:minmax(0,1fr) minmax(320px,.56fr)}
+.ofm_quota_grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.ofm_quota_provider{display:grid;gap:11px;padding:16px;border-radius:16px;background:linear-gradient(180deg,var(--dsw-alias-bg-layer-2),var(--dsw-alias-bg-layer-3))}
+.ofm_quota_providerhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.ofm_quota_providerhead h3{margin:0;font-size:16px}
+.ofm_quota_providerhead>div:first-child{display:grid;gap:2px;min-width:0}
+.ofm_quota_providerbadges{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.ofm_quota_worst{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;background:var(--dsw-alias-bg-layer-3);font-size:11px;color:var(--dsw-alias-label-secondary)}
+.ofm_quota_worst strong{color:var(--dsw-alias-label-primary);font-size:13px}
+.ofm_quota_accounts{display:grid;gap:9px}
+.ofm_quota_accounts .ofm_quota_card{border-radius:12px;background:var(--dsw-alias-bg-layer-2)}
+.ofm_quota_accounts .ofm_quota_cardbutton{padding:12px}
+.ofm_quota_card{padding:0;overflow:hidden;transition:border-color .18s,box-shadow .18s}
+.ofm_quota_card.is-selected{border-color:var(--dsw-alias-state-business-primary);box-shadow:inset 0 0 0 1px var(--dsw-alias-state-business-primary)}
+.ofm_quota_cardbutton{display:grid;gap:11px;width:100%;border:0;background:transparent;color:inherit;text-align:left;padding:15px;cursor:pointer}
+.ofm_quota_cardbutton:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--dsw-alias-state-business-primary)}
+.ofm_quota_cardhead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.ofm_quota_cardhead>div{display:grid;gap:2px;min-width:0}
+.ofm_quota_cardhead strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ofm_quota_state,.ofm_quota_cardfoot,.ofm_quota_windowmeta{display:flex;justify-content:space-between;gap:8px;color:var(--dsw-alias-label-secondary);font-size:12px}
+.ofm_statusdot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#2f9e6f);margin-right:5px;display:inline-block}
+.ofm_statusdot.warn{background:var(--dsw-alias-state-warning-primary,#b7791f)}
+.ofm_quota_windows{display:grid;gap:10px}
+.ofm_quota_window{display:grid;gap:6px;min-width:0}
+.ofm_quota_windowhead{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600}
+.ofm_quota_bar{display:grid;gap:5px}
+.ofm_quota_track{height:8px;border-radius:999px;background:var(--dsw-alias-bg-layer-3);overflow:hidden}
+.ofm_quota_track span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--dsw-alias-state-business-primary),var(--dsw-alias-state-success-primary,#2f9e6f));transition:width .28s var(--ease-instrument)}
+.ofm_quota_track span[data-known="false"]{width:0!important}
+.ofm_quota_barlabels{display:flex;justify-content:space-between;gap:8px;color:var(--dsw-alias-label-secondary);font-size:11px}
+.ofm_quota_ring{position:relative;display:grid;place-items:center;width:92px;height:92px;margin:2px auto;border-radius:50%;background:conic-gradient(var(--dsw-alias-state-business-primary) var(--quota-pct),var(--dsw-alias-bg-layer-3) 0)}
+.ofm_quota_ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--dsw-alias-bg-layer-2)}
+.ofm_quota_ring>span{position:relative;z-index:1;display:grid;justify-items:center;gap:1px}
+.ofm_quota_ring strong{font-size:15px;font-variant-numeric:tabular-nums}
+.ofm_quota_ring small{font-size:10px;color:var(--dsw-alias-label-secondary)}
+.ofm_quota_detail{position:sticky;top:14px;display:grid;gap:13px;padding:18px;max-height:calc(100vh - 40px);overflow:auto}
+.ofm_quota_detail h3,.ofm_quota_detail h4{margin:0}
+.ofm_quota_facts{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:0}
+.ofm_quota_facts>div{display:grid;gap:2px;padding:8px 9px;border-radius:9px;background:var(--dsw-alias-bg-layer-3)}
+.ofm_quota_facts dt{color:var(--dsw-alias-label-secondary);font-size:11px;margin:0}
+.ofm_quota_facts dd{margin:0;font-size:13px;overflow-wrap:anywhere}
+.ofm_quota_history{display:grid;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;overflow:hidden}
+.ofm_quota_historyrow{display:grid;grid-template-columns:130px minmax(0,1fr) 64px;gap:8px;padding:6px 8px;border-top:1px solid var(--dsw-alias-border-l1);font-size:11px;color:var(--dsw-alias-label-secondary)}
+.ofm_quota_historyrow:first-child{border-top:0}
+.ofm_quota_foot{display:flex;justify-content:space-between;gap:12px}
+@media(max-width:1180px){.ofm_quota .ofm_quota_metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.ofm_quota_layout:has(.ofm_quota_detail){grid-template-columns:minmax(0,1fr)}.ofm_quota_detail{position:static;max-height:none}}
+@media(max-width:720px){.ofm_quota .ofm_quota_metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ofm_quota_grid{grid-template-columns:minmax(0,1fr)}.ofm_quota_foot{flex-wrap:wrap}}
+/* ── usage leaderboard ─────────────────────────────────────────────────── */
+.ofm_lb{--lb-gold:#94701a;--lb-silver:#6d7783;--lb-bronze:#a0623a}
+.ofm_lb h3,.ofm_lb h4{margin:0;font-size:13px;font-weight:620}
+.ofm_lb p{margin:0;overflow-wrap:anywhere}
+.ofm_lb .ofm_card:hover{transform:none}
+.ofm_lb .ofm_pill{font-size:11px}
+.ofm_lb .ofm_callout{align-items:center}
+.ofm_lb_refresh{margin-left:auto}
+.ofm_lb_layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,320px);gap:14px;align-items:start}
+.ofm_lb_main,.ofm_lb_side,.ofm_lb_board{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.ofm_lb_side{position:sticky;top:14px}
+.ofm_root .ofm_lb_gate{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:22px;padding:22px}
+.ofm_lb_gatemain{display:grid;justify-items:start;align-content:start;gap:12px;font-size:12.5px;line-height:1.65;color:var(--dsw-alias-label-secondary)}
+.ofm_lb_gatemain h3{font-size:17px;color:var(--dsw-alias-label-primary)}
+.ofm_lb_gatemain .ofm_callout{color:var(--dsw-alias-label-primary)}
+.ofm_lb_scope{min-width:0;font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary)}
+.ofm_lb_scope h3{color:var(--dsw-alias-label-primary)}
+.ofm_lb_scope ul{display:grid;gap:8px;margin:10px 0 0;padding-left:17px}
+.ofm_lb_device{display:grid;gap:10px;width:100%;box-sizing:border-box;padding:14px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
+.ofm_lb_code{font:650 30px/1.15 var(--mono-font,ui-monospace,monospace);letter-spacing:.08em;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;user-select:all}
+.ofm_lb_open{text-decoration:none}
+.ofm_lb_notice{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary,#2f9e6f) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#2f9e6f) 9%,transparent)}
+.ofm_lb_bad{font-size:11.5px;line-height:1.5;color:var(--dsw-alias-state-error-primary,#b02a37)}
+.ofm_lb_cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.ofm_lb_name{min-width:0;overflow:hidden;font-size:14px;text-overflow:ellipsis;white-space:nowrap}
+.ofm_lb_rankrow{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px 34px}
+.ofm_lb_bigrank{margin-right:9px;font-size:32px;line-height:1.05;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.ofm_lb_facts{display:grid;gap:4px;min-width:150px}
+.ofm_lb_facts>div{display:flex;justify-content:space-between;gap:14px;min-width:0;font-size:12px}
+.ofm_lb_facts span{flex:none;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.ofm_lb_facts b{overflow:hidden;font-weight:600;font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap}
+.ofm_lb_vizzes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.ofm_lb_viz{min-width:0}
+.ofm_lb_viz h4{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px}
+.ofm_lb_bars{display:flex;align-items:flex-end;gap:3px;height:92px}
+.ofm_lb_bars>span{display:flex;align-items:flex-end;flex:1;min-width:0;height:100%}
+.ofm_lb_bars i{display:block;width:100%;border-radius:3px 3px 0 0;background:var(--dsw-alias-state-business-primary);transition:height .28s var(--ease-instrument)}
+.ofm_lb_axis{display:flex;justify-content:space-between;gap:3px;margin-top:5px;font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.ofm_lb_share{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:12px}
+.ofm_lb_share>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ofm_lb_share b{font-weight:600;font-variant-numeric:tabular-nums}
+.ofm_lb_track{grid-column:1/-1;height:4px;border-radius:999px;background:var(--dsw-alias-border-l1);overflow:hidden}
+.ofm_lb_track i{display:block;height:100%;border-radius:inherit;background:var(--dsw-alias-state-business-primary)}
+.ofm_lb_split{display:flex;gap:2px;height:8px;border-radius:999px;overflow:hidden;background:var(--dsw-alias-border-l1)}
+.ofm_lb_split i{background:var(--dsw-alias-state-business-primary)}
+.ofm_lb_split i+i{background:var(--dsw-alias-state-success-primary,#2f9e6f)}
+.ofm_lb_podium{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:0;padding:0;list-style:none}
+.ofm_lb_podiumcard{min-width:0;border-top:2px solid var(--lb-medal);font-size:12px}
+.ofm_lb_place_1{--lb-medal:var(--lb-gold)}
+.ofm_lb_place_2{--lb-medal:var(--lb-silver)}
+.ofm_lb_place_3{--lb-medal:var(--lb-bronze)}
+.ofm_lb_medal{font-size:13px;font-weight:680;color:color-mix(in srgb,var(--lb-medal) 78%,var(--dsw-alias-label-primary));font-variant-numeric:tabular-nums}
+.ofm_lb_tokens{font-size:20px;font-variant-numeric:tabular-nums}
+.ofm_lb .ofm_tablewrap{overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:10px}
+.ofm_lb .ofm_table{width:100%;min-width:620px;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.ofm_lb .ofm_table th{padding:7px 9px;font-size:11px;font-weight:500;text-align:right;white-space:nowrap;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2)}
+.ofm_lb .ofm_table td{max-width:190px;padding:7px 9px;overflow:hidden;border-top:1px solid var(--dsw-alias-border-l1);text-align:right;text-overflow:ellipsis;white-space:nowrap}
+.ofm_lb .ofm_table :is(th,td):nth-child(-n+2){text-align:left}
+.ofm_lb_settings{font-size:12px}
+.ofm_lb .ofm_lb_settings{gap:14px}
+.ofm_lb_field{display:grid;justify-items:start;gap:7px}
+.ofm_lb_field label{display:grid;gap:5px;width:100%;font-weight:600}
+.ofm_lb_field input{width:100%;box-sizing:border-box;font-weight:400}
+.ofm_lb_exit{display:grid;justify-items:start;gap:7px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l1)}
+.ofm_btn.ofm_lb_danger{border-color:transparent;background:#b02a37;color:#fff}
+.ofm_btn.ofm_lb_danger:hover:not(:disabled){border-color:transparent;background:#96222e}
+.ofm_btn.ofm_lb_dangerline{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#b02a37) 45%,transparent);color:var(--dsw-alias-state-error-primary,#b02a37)}
+@media(max-width:1120px){.ofm_lb_layout{grid-template-columns:minmax(0,1fr)}.ofm_lb_side{position:static}}
+@media(prefers-reduced-motion:reduce){.ofm_lb_bars i{transition:none}}
 `
 
     // ── helpers ───────────────────────────────────────────────────────────────
@@ -7021,9 +8007,14 @@ html[data-ofm-quality="low"] .ofm_root::before{content:none!important}
         const text = await response.text()
         let payload
         try { payload = text === '' ? {} : JSON.parse(text) } catch { payload = { error: text.slice(0, 200) } }
-        if (!response.ok) throw Object.assign(new Error(typeof payload?.error === 'string' ? payload.error : `HTTP ${response.status}`), {
+        // 只有排行榜把错误放在 {error:{code,message,retryAfter}}，三项各自读取，缺一项不影响其它。
+        const nested = /^\/leaderboard(?:[/?]|$)/.test(path) && typeof payload?.error === 'object' ? payload.error : undefined
+        const message = nested?.message ?? payload?.error
+        const code = nested?.code ?? payload?.code
+        if (!response.ok) throw Object.assign(new Error(typeof message === 'string' && (message !== '' || !nested) ? message : `HTTP ${response.status}`), {
           status: response.status,
-          code: typeof payload?.code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(payload.code) ? payload.code : '',
+          code: typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? code : '',
+          ...Number.isSafeInteger(nested?.retryAfter) && nested.retryAfter >= 0 ? { retryAfter: nested.retryAfter } : {},
           detail: typeof payload?.detail === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(payload.detail) ? payload.detail : '',
           gatewayStatus: Number.isInteger(payload?.gatewayStatus) ? payload.gatewayStatus : undefined,
         })
@@ -8547,6 +9538,1106 @@ function compareVersions(a, b) {
   }
   return 0
 }
+// Leaderboard page state shared by the desktop page and the plugin page. The
+// plugin embeds this file through scripts/build-client.mjs, so it stays free of
+// imports and top-level names stay unique. Contract: docs/leaderboard/LOCAL-API.md.
+
+/** @typedef {'today' | 'yesterday' | 'week' | 'month' | 'all'} LeaderboardPeriod */
+/** @typedef {{ contribute: boolean, public: boolean, nickname: string | null }} LeaderboardUser */
+/** @typedef {{ kind: string, message: string, retryAt: number | null }} LeaderboardFailure */
+/** @typedef {{ data: any, loading: boolean, error: LeaderboardFailure | null }} LeaderboardPart */
+/** @typedef {'idle' | 'starting' | 'waiting' | 'expired' | 'denied' | 'failed' | 'lost'} LeaderboardLoginPhase */
+/** @typedef {{ phase: LeaderboardLoginPhase, device: { userCode: string, verificationUri: string } | null, deadline: number, retryAt: number | null, error: LeaderboardFailure | null }} LeaderboardLogin */
+/** @typedef {'loading' | 'unavailable' | 'signed-out' | 'idle' | 'active'} LeaderboardView */
+/** @typedef {{ view: LeaderboardView, user: LeaderboardUser | null, sessionVersion: string | null, deletion: { sessionVersion: string | null } | null, loading: boolean, statusError: LeaderboardFailure | null, period: LeaderboardPeriod, top: LeaderboardPart, rank: LeaderboardPart, overview: LeaderboardPart, login: LeaderboardLogin, busy: string, notice: string, actionError: { action: string, failure: LeaderboardFailure } | null }} LeaderboardState */
+
+const LEADERBOARD_PERIODS = Object.freeze(['today', 'yesterday', 'week', 'month', 'all'])
+
+const LEADERBOARD_KINDS = {
+  INVALID: 'invalid', UNAUTHORIZED: 'unauthorized', FORBIDDEN: 'forbidden', NOT_FOUND: 'notFound',
+  CONFLICT: 'conflict', RATE_LIMITED: 'rateLimited', UNAVAILABLE: 'unavailable',
+}
+const LEADERBOARD_RESERVED = ['admin', 'administrator', 'moderator', 'official', 'system', 'support', 'ofm', 'root', 'staff']
+const LEADERBOARD_BACKOFF_MAX = 60
+
+/** A model or channel name, or a dash for anything that is not one. @param {unknown} value */
+const leaderboardName = value => typeof value === 'string' && value.trim() !== '' ? value : '—'
+
+/** @param {unknown} value @returns {any[]} */
+const leaderboardRows = value => Array.isArray(value) ? value.filter(row => row !== null && typeof row === 'object') : []
+
+/**
+ * Same rules as nicknameIssue in src/leaderboard/dimensions.mjs. Length counts
+ * Unicode code points, not UTF-16 units.
+ * @param {unknown} value
+ * @returns {'short' | 'long' | 'format' | 'reserved' | null}
+ */
+function leaderboardNicknameIssue(value) {
+  const nickname = String(value ?? '')
+  const length = Array.from(nickname).length
+  // Joiners inside emoji sequences are fine. One left over after this is hidden
+  // text. No lookbehind here: older WebKit cannot parse it and would drop the
+  // whole bundle.
+  const visible = nickname
+    .replace(/(\p{Extended_Pictographic}[\ufe0e\ufe0f\p{Emoji_Modifier}]?)\u200d(?=\p{Extended_Pictographic})/gu, '$1')
+    .replace(/[\ufe0e\ufe0f]/g, '')
+  if (length > 0 && (visible === '' || visible !== visible.trim() || /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(visible)
+    || /@|:\/\/|www\./i.test(visible))) return 'format'
+  if (length < 2) return 'short'
+  if (length > 24) return 'long'
+  return LEADERBOARD_RESERVED.includes(visible.toLowerCase()) ? 'reserved' : null
+}
+
+/**
+ * Only a leaderboard error code can end a leaderboard session. A 401 or 403
+ * without one comes from the host itself and only closes the page.
+ * @param {any} error @param {number} at @returns {LeaderboardFailure}
+ */
+function leaderboardFailure(error, at) {
+  const kind = Object.hasOwn(LEADERBOARD_KINDS, error?.code ?? '') ? /** @type {any} */ (LEADERBOARD_KINDS)[error.code]
+    : error?.name === 'TimeoutError' ? 'timeout' : error?.status === 401 || error?.status === 403 ? 'host' : 'unknown'
+  const seconds = error?.retryAfter
+  return {
+    kind,
+    message: typeof error?.message === 'string' ? error.message : '',
+    retryAt: kind === 'rateLimited' && Number.isSafeInteger(seconds) && seconds >= 0 ? at + seconds * 1000 : null,
+  }
+}
+
+/**
+ * @param {{
+ *   call: (path: string, body: unknown, options: { signal?: AbortSignal, timeoutMs: number }) => Promise<any>,
+ *   period?: string, limits?: Map<string, number>, now?: () => number,
+ *   setTimer?: (run: () => void, delay: number) => any, clearTimer?: (timer: any) => void,
+ * }} options `call` sends GET without a body and POST with one. `limits` holds
+ * the retry time of every rate-limited route. A page that is created again
+ * passes the same map, so mounting it cannot reset a limit.
+ */
+function createLeaderboardSession({
+  call, period, limits = new Map(), now = Date.now,
+  setTimer = (run, delay) => setTimeout(run, delay), clearTimer = timer => clearTimeout(timer),
+}) {
+  /** @returns {LeaderboardPart} */
+  const emptyPart = () => ({ data: null, loading: false, error: null })
+  /** @returns {LeaderboardLogin} */
+  const noLogin = () => ({ phase: 'idle', device: null, deadline: 0, retryAt: null, error: null })
+  const noData = () => ({ top: emptyPart(), rank: emptyPart(), overview: emptyPart() })
+
+  /** @type {Set<() => void>} */
+  const listeners = new Set()
+  let opened = false
+  /** @type {{ signedIn: boolean, user: LeaderboardUser | null, sessionVersion: string | null } | null} */
+  let account = null
+  /** @type {LeaderboardState} */
+  let state = {
+    view: 'loading', user: null, sessionVersion: null, deletion: null, loading: false, statusError: null,
+    period: /** @type {LeaderboardPeriod} */ (LEADERBOARD_PERIODS.includes(period ?? '') ? period : 'today'),
+    ...noData(), login: noLogin(), busy: '', notice: '', actionError: null,
+  }
+  /** @type {AbortController | null} */
+  let pageReads = null
+  /** @type {AbortController | null} */
+  let boardReads = null
+
+  let loginRun = 1
+  let pollingRun = 0
+  let pollFrom = 0 // The host accepts no poll before this.
+  let pollDue = 0
+  let pollEvery = 5
+  let pollFailures = 0
+  /** @type {any} */
+  let pollTimer
+
+  /** @param {Partial<LeaderboardState>} patch */
+  function set(patch) {
+    const next = { ...state, ...patch }
+    next.user = account?.signedIn ? account.user : null
+    next.sessionVersion = account?.sessionVersion ?? null
+    next.view = !opened ? 'loading' : account && !account.signedIn ? 'signed-out'
+      : next.statusError && !next.loading ? 'unavailable'
+        : !account ? 'loading' : account.user?.contribute ? 'active' : 'idle'
+    state = next
+    for (const listener of [...listeners]) listener()
+  }
+
+  /** @param {string} path @returns {LeaderboardFailure | null} */
+  function cooling(path) {
+    const retryAt = limits.get(path.split('?')[0]) ?? 0
+    return now() < retryAt ? { kind: 'rateLimited', message: '', retryAt } : null
+  }
+
+  /**
+   * The only way to the host. A rate-limited route stays closed until its time,
+   * whichever control, refresh or return to the page asks for it.
+   * @param {string} path @param {unknown} body @param {number} timeoutMs @param {AbortSignal} [signal]
+   * @returns {Promise<{ data: any, failure: LeaderboardFailure | null }>}
+   */
+  async function request(path, body, timeoutMs, signal) {
+    const limited = cooling(path)
+    if (limited) return { data: null, failure: limited }
+    try { return { data: await call(path, body, { signal, timeoutMs }), failure: null } }
+    catch (error) {
+      const failure = leaderboardFailure(error, now())
+      if (failure.retryAt !== null) limits.set(path.split('?')[0], failure.retryAt)
+      return { data: null, failure }
+    }
+  }
+
+  /** Abort reads and forget them, so a late answer cannot repopulate the page. */
+  function dropReads() {
+    pageReads?.abort()
+    boardReads?.abort()
+    pageReads = boardReads = null
+  }
+
+  /** @param {any} value @returns {LeaderboardUser} */
+  const userOf = value => ({
+    contribute: value?.contribute === true,
+    public: value?.contribute === true && value?.public === true,
+    nickname: typeof value?.nickname === 'string' && value.nickname !== '' ? value.nickname : null,
+  })
+
+  /** Every way out of a session ends here. A failed action stays readable. @param {string} notice */
+  function signOut(notice) {
+    dropReads()
+    endLogin()
+    account = { signedIn: false, user: null, sessionVersion: null }
+    set({ ...noData(), login: noLogin(), loading: false, statusError: null, deletion: null, notice })
+  }
+
+  /** @param {any} value */
+  function adopt(value) {
+    const previous = account
+    const signedIn = value?.signedIn === true
+    const user = signedIn ? userOf(value.user) : null
+    account = { signedIn, user, sessionVersion: signedIn && typeof value.sessionVersion === 'string' ? value.sessionVersion : null }
+    // Another session may be another person, even under the same nickname. Its
+    // page starts without the open confirmation, drafts, data or old messages.
+    const changed = previous?.signedIn === true && previous.sessionVersion !== account.sessionVersion
+    const same = previous?.user?.nickname === user?.nickname && previous?.user?.public === user?.public
+    const actionError = !changed || !signedIn || state.actionError?.failure.kind === 'conflict' ? state.actionError : null
+    if (signedIn) endLogin()
+    set({
+      ...changed || !user?.contribute ? noData() : same ? {} : { rank: emptyPart() },
+      ...changed ? { deletion: null, actionError, notice: actionError ? '' : 'sessionChanged' } : {},
+      ...signedIn ? { login: noLogin() } : {},
+      loading: false, statusError: null,
+    })
+    if (signedIn) return
+    const { login } = state
+    if (value?.device) {
+      if (login.phase !== 'waiting' || login.device?.userCode !== value.device.userCode) showDevice(value.device)
+      else {
+        pollFrom = Math.max(pollFrom, value.device.nextPollAt ?? 0)
+        schedule(Math.max(pollDue, pollFrom))
+      }
+    } else if (login.phase === 'waiting') {
+      endLogin()
+      set({ login: { ...noLogin(), phase: 'lost' } })
+    }
+  }
+
+  // ── reads ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Status first. Restricted data leaves the page until the status confirms a
+   * contributing user, and is requested only then.
+   * @param {boolean} [checked] marks the one re-read after a 403 or 409, so a
+   * disagreeing host cannot loop.
+   */
+  async function refresh(checked = false) {
+    if (!opened) return
+    dropReads()
+    const reads = pageReads = new AbortController()
+    set({ ...noData(), loading: true, statusError: null })
+    const { data, failure } = await request('/status', undefined, 15_000, reads.signal)
+    if (reads !== pageReads) return
+    if (!failure) {
+      adopt(data)
+      await loadAll(checked)
+      return
+    }
+    if (failure.kind === 'unauthorized') { signOut('expired'); return }
+    if (failure.kind === 'conflict' && !checked) return refresh(true)
+    dropReads()
+    if (state.login.phase === 'waiting') schedule(Math.max(pollDue, pollFrom))
+    set({ loading: false, statusError: failure })
+  }
+
+  /** @param {boolean} [checked] */
+  async function loadAll(checked = false) {
+    if (!opened || state.view !== 'active') return
+    const reads = pageReads = new AbortController()
+    await Promise.all([load('overview', reads, checked), loadBoard(checked)])
+  }
+
+  /** @param {boolean} [checked] */
+  async function loadBoard(checked = false) {
+    boardReads?.abort()
+    const reads = boardReads = new AbortController()
+    await Promise.all([load('top', reads, checked), load('rank', reads, checked)])
+  }
+
+  /** @param {'top' | 'rank' | 'overview'} part @param {AbortController} reads @param {boolean} checked */
+  async function load(part, reads, checked) {
+    const route = part === 'overview' ? '/overview'
+      : part === 'top' ? `/top?period=${state.period}&kind=users&limit=100` : `/me/rank?period=${state.period}`
+    set({ [part]: { ...state[part], loading: true, error: null } })
+    const { data, failure } = await request(route, undefined, 20_000, reads.signal)
+    if (reads !== (part === 'overview' ? pageReads : boardReads)) return
+    if (!failure) {
+      set({ [part]: { data, loading: false, error: null } })
+    } else if (failure.kind === 'unauthorized') {
+      signOut('expired')
+    } else if (failure.kind === 'host') {
+      dropReads()
+      set({ ...noData(), statusError: failure })
+    } else if (failure.kind === 'forbidden' || (failure.kind === 'conflict' && !checked)) {
+      dropReads()
+      if (failure.kind === 'forbidden') {
+        if (account?.user) account = { ...account, user: { ...account.user, contribute: false, public: false } }
+        set(noData())
+      }
+      if (!checked) await refresh(true)
+    } else {
+      set({ [part]: { data: part === 'rank' ? null : state[part].data, loading: false, error: failure } })
+    }
+  }
+
+  /** @param {string} next */
+  function setPeriod(next) {
+    if (!LEADERBOARD_PERIODS.includes(next) || next === state.period) return
+    boardReads?.abort()
+    boardReads = null
+    set({ period: /** @type {LeaderboardPeriod} */ (next), top: emptyPart(), rank: emptyPart() })
+    // A pending status read loads the board itself once it has confirmed access.
+    if (opened && state.view === 'active' && !state.loading && !state.busy) void loadBoard()
+  }
+
+  // ── device login ───────────────────────────────────────────────────────────
+
+  /** Invalidate the running login, including any poll still on its way back. */
+  function endLogin() {
+    loginRun++
+    clearTimer(pollTimer)
+    pollFailures = 0
+  }
+
+  /** @param {any} device */
+  function showDevice(device) {
+    endLogin()
+    pollEvery = device.interval > 0 ? device.interval : 5
+    set({
+      login: {
+        phase: 'waiting', device: { userCode: device.userCode, verificationUri: device.verificationUri },
+        deadline: device.expiresIn >= 0 ? now() + device.expiresIn * 1000 : device.expiresAt, retryAt: null, error: null,
+      },
+    })
+    pollFrom = Math.max(now() + pollEvery * 1000, device.nextPollAt ?? 0)
+    schedule(pollFrom)
+  }
+
+  /** @param {number} at */
+  function schedule(at) {
+    clearTimer(pollTimer)
+    pollDue = at
+    if (opened) pollTimer = setTimer(() => { void poll() }, Math.max(0, Math.min(pollDue, state.login.deadline) - now()))
+  }
+
+  /** @param {LeaderboardLoginPhase} phase @param {LeaderboardFailure | null} [error] */
+  function stopLogin(phase, error = null) {
+    endLogin()
+    set({ login: { ...noLogin(), phase, error, retryAt: error?.retryAt ?? null } })
+  }
+
+  async function poll() {
+    if (!opened || state.login.phase !== 'waiting' || pollingRun === loginRun) return
+    if (now() >= state.login.deadline) { stopLogin('expired'); return }
+    if (now() < pollFrom) { schedule(pollFrom); return }
+    const run = pollingRun = loginRun
+    clearTimer(pollTimer)
+    pollFrom = now() + pollEvery * 1000
+    const { data, failure } = await request('/auth/poll', undefined, 15_000)
+    if (pollingRun === run) pollingRun = 0
+    if (run !== loginRun) return
+    if (failure) {
+      if (['unauthorized', 'forbidden', 'invalid', 'notFound'].includes(failure.kind)) {
+        stopLogin('failed', failure)
+        // The host may still hold the flow, which would refuse the next start.
+        void request('/auth/cancel', {}, 15_000)
+      } else if (failure.kind === 'conflict') {
+        stopLogin('lost')
+        await refresh()
+      } else {
+        pollFailures++
+        if (failure.retryAt !== null) pollFrom = Math.max(pollFrom, failure.retryAt)
+        const retryAt = failure.retryAt !== null ? pollFrom
+          : now() + Math.min(LEADERBOARD_BACKOFF_MAX, pollEvery * 2 ** Math.min(pollFailures, 4)) * 1000
+        set({ login: { ...state.login, error: failure, retryAt } })
+        schedule(retryAt)
+      }
+      return
+    }
+    if (data?.status === 'pending') {
+      if (data.interval > 0) pollEvery = data.interval
+      pollFailures = 0
+      if (state.login.error) set({ login: { ...state.login, error: null, retryAt: null } })
+      pollFrom = now() + pollEvery * 1000
+      schedule(pollFrom)
+    } else if (data?.status === 'ok') {
+      dropReads()
+      adopt({ signedIn: true, user: data.user, sessionVersion: data.sessionVersion })
+      set({ notice: 'signedIn', actionError: null })
+      await loadAll()
+    } else if (data?.status === 'expired' || data?.status === 'denied') {
+      stopLogin(data.status)
+    } else {
+      stopLogin('lost')
+      await refresh()
+    }
+  }
+
+  async function startLogin() {
+    const { login } = state
+    if (login.phase === 'starting' || login.phase === 'waiting' || state.busy || state.view !== 'signed-out') return
+    if (login.retryAt !== null && now() < login.retryAt) return
+    endLogin()
+    const run = loginRun
+    set({ login: { ...noLogin(), phase: 'starting' }, notice: '', actionError: null })
+    const { data, failure } = await request('/auth/start', {}, 20_000)
+    if (run !== loginRun) return
+    if (!failure) { showDevice(data); return }
+    stopLogin('failed', failure)
+    // Another window may already be waiting or signed in.
+    if (failure.kind === 'conflict') await refresh()
+  }
+
+  async function cancelLogin() {
+    if (state.busy) return
+    dropReads()
+    endLogin()
+    // Busy until the host lets go of the flow, or the next start would be refused.
+    set({ login: noLogin(), loading: false, busy: 'cancel', actionError: null })
+    const { failure } = await request('/auth/cancel', {}, 15_000)
+    set({ busy: '', actionError: failure && { action: 'cancel', failure } })
+  }
+
+  // ── settings, sign-out, deletion ───────────────────────────────────────────
+
+  /**
+   * One operation at a time, never on a session that is being re-checked and
+   * never before a rate limit ends.
+   * @param {string} action @param {string} path
+   */
+  function ready(action, path) {
+    if (state.busy || state.loading || !account?.signedIn) return false
+    const failure = cooling(path)
+    if (failure) set({ notice: '', actionError: { action, failure } })
+    return failure === null
+  }
+
+  /** After a refused change, show what the service actually holds. @param {string} action @param {LeaderboardFailure} failure */
+  async function failed(action, failure) {
+    if (failure.kind === 'unauthorized') signOut('')
+    set({ busy: '', actionError: { action, failure }, ...failure.kind === 'conflict' ? { deletion: null } : {} })
+    if (failure.kind === 'unauthorized') return false
+    // The service refused the change outright, so the known profile still holds.
+    if (failure.kind === 'invalid' || failure.kind === 'rateLimited') await loadAll()
+    else await refresh()
+    return false
+  }
+
+  /** @param {string} action @param {Record<string, unknown>} patch @param {string} notice */
+  async function update(action, patch, notice) {
+    if (!ready(action, '/consent')) return false
+    dropReads()
+    // Opting out takes the board away at once, before the service answers.
+    set({ ...patch.contribute === false ? noData() : {}, busy: action, notice: '', actionError: null })
+    const { data, failure } = await request('/consent', patch, 20_000)
+    if (failure) return failed(action, failure)
+    adopt({ ...account, user: data?.user })
+    set({ busy: '', notice })
+    void loadAll()
+    return true
+  }
+
+  /** Sends only the switch, so an unsaved nickname can never hold up opting out. @param {boolean} contribute */
+  const setContribute = contribute => update('contribute', { contribute }, contribute ? 'contributeOn' : 'contributeOff')
+
+  /** @param {boolean} visible @param {string} [draft] nickname typed but not saved yet */
+  function setPublic(visible, draft) {
+    if (!visible) return update('public', { public: false }, 'publicOff')
+    const nickname = draft ?? account?.user?.nickname ?? ''
+    if (!account?.user?.contribute || leaderboardNicknameIssue(nickname)) return Promise.resolve(false)
+    return update('public', { public: true, ...nickname === account.user.nickname ? {} : { nickname } }, 'publicOn')
+  }
+
+  /** @param {string} draft */
+  function saveNickname(draft) {
+    if (draft === '' ? account?.user?.public : leaderboardNicknameIssue(draft)) return Promise.resolve(false)
+    return update('nickname', { nickname: draft === '' ? null : draft }, 'nicknameSaved')
+  }
+
+  async function logout() {
+    if (!ready('logout', '/logout')) return
+    signOut('')
+    set({ busy: 'logout', actionError: null })
+    const { failure } = await request('/logout', {}, 20_000)
+    const gone = failure === null || failure.kind === 'unauthorized'
+    // The host clears its own session first, so ask it instead of guessing.
+    set({ busy: '', notice: gone ? 'loggedOut' : 'logoutUnconfirmed' })
+    if (gone) return
+    await refresh()
+    if (account?.signedIn) set({ notice: '', actionError: { action: 'logout', failure } })
+  }
+
+  /** Open the confirmation for the session on screen. Only that one can be deleted. */
+  function askDelete() {
+    if (state.busy || state.loading || !account?.signedIn) return
+    set({ notice: '', actionError: null, deletion: { sessionVersion: account.sessionVersion } })
+  }
+
+  function closeDelete() {
+    if (state.busy !== 'delete') set({ deletion: null, actionError: null })
+  }
+
+  /** Resolves true only after the service confirmed the deletion. */
+  async function deleteAccount() {
+    const { deletion } = state
+    if (!deletion || !ready('delete', '/delete')) return false
+    dropReads()
+    set({ busy: 'delete', notice: '', actionError: null })
+    const { data, failure } = await request('/delete', { sessionVersion: deletion.sessionVersion }, 30_000)
+    if (failure || data?.ok !== true) return failed('delete', failure ?? { kind: 'unknown', message: '', retryAt: null })
+    signOut('deleted')
+    set({ busy: '' })
+    return true
+  }
+
+  return {
+    getState: () => state,
+    /** @param {() => void} listener */
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    open() {
+      if (opened) return
+      opened = true
+      // A running operation reads the status or the board when it finishes.
+      if (state.busy) set({})
+      else void refresh()
+    },
+    close() {
+      if (!opened) return
+      opened = false
+      dropReads()
+      clearTimer(pollTimer)
+      set({ ...noData(), loading: false, deletion: null })
+    },
+    /** The window is visible again, for example after approving on GitHub. */
+    visible() {
+      if (!opened) return
+      if (state.busy) set(noData())
+      else if (state.login.phase === 'waiting') void poll()
+      else if (state.login.phase !== 'starting') void refresh()
+    },
+    refresh() {
+      if (state.busy) return Promise.resolve()
+      set({ notice: '', actionError: null })
+      return refresh()
+    },
+    setPeriod, startLogin, cancelLogin, setContribute, setPublic, saveNickname, logout, askDelete, closeDelete, deleteAccount,
+    dismiss() { set({ notice: '', actionError: null }) },
+  }
+}
+// Shared by the standalone app and the DSH client fragment build.
+const COMMUNITY = Object.freeze({
+  name: 'OFM技术交流[6群]',
+  number: '756199839',
+  join: 'https://qm.qq.com/q/m75in12MzC',
+  discussions: 'https://github.com/Ebony-Vinyl/dsh-our-free-model/discussions',
+})
+
+// Render native SVG nodes in both hosts, without an HTML sink or a remote image.
+/** @param {(url: string) => {size: number, modules: boolean[][]}} encode */
+function communityQr(encode) {
+  const { size, modules } = encode(COMMUNITY.join)
+  const margin = 4
+  const paths = []
+  for (const [y, row] of modules.entries()) {
+    for (const [x, dark] of row.entries()) {
+      if (dark) paths.push(`M${x + margin},${y + margin}h1v1h-1z`)
+    }
+  }
+  return { size: size + 2 * margin, path: paths.join('') }
+}
+    const communityEncoder = (() => {
+/**
+ * 二维码生成（零依赖，供本地登录页使用）。
+ *
+ * ## 为什么要自己实现
+ *
+ * 仓库**没有任何 QR 依赖**（已核实 `node_modules` 与 DSH 的 `node_modules`）。
+ * 客户端用的是 `qrcode.react`（内部 `qrcode-generator`），但那不能直接复用：
+ * 我们的登录页是宿主侧渲染的 HTML，而 `qrcode.react` 是 React 组件。
+ *
+ * ## 为什么放在宿主侧而不是浏览器端
+ *
+ * 二维码内容（`https://…/login/mp?code=<32位hex>&appname=…`）由**宿主侧**
+ * 在登录会话开始时生成，之后**不再变化** —— 页面只需把它画出来。
+ * 故宿主侧直接产出 SVG 字符串内联进 HTML 即可，浏览器端**不需要**任何 QR 逻辑。
+ * 这消除了「两份实现漂移」的风险（计划里曾考虑宿主 + 浏览器两份实现 + parity 测试）。
+ *
+ * ## 实现范围（刻意最小）
+ *
+ * - **byte 模式**（UTF-8 字节）
+ * - **纠错等级 M**
+ * - **版本 1–10**（内容上限 213 字节，够编码约 145 字节的登录 URL）
+ *
+ * 不做数字/字母数字模式、不做更高纠错等级、不做版本 11+ —— 本插件的用途是
+ * 编码一个固定形态的短 URL。超出容量时**抛错**（由调用方缩短内容），
+ * 而不是静默产出扫不出来的坏码。
+ *
+ * 算法依据 ISO/IEC 18004。结构与 Nayuki 的参考实现一致（MIT），
+ * 但按本项目的注释与命名习惯重写。
+ */
+
+/** 生成结果。 */
+
+
+
+
+
+
+
+/** 各版本（1–10）纠错等级 M 的**数据码字**总数。 */
+const DATA_CODEWORDS                    = [0, 16, 28, 44, 64, 86, 108, 124, 154, 182, 216]
+
+/** 纠错块结构。 */
+
+
+
+
+
+
+
+/** 各版本（1–10）纠错等级 M 的块结构。 */
+const EC_BLOCKS_M                                    = [
+  undefined,
+  { ecPerBlock: 10, groups: [[1, 16]] },
+  { ecPerBlock: 16, groups: [[1, 28]] },
+  { ecPerBlock: 26, groups: [[1, 44]] },
+  { ecPerBlock: 18, groups: [[2, 32]] },
+  { ecPerBlock: 24, groups: [[2, 43]] },
+  { ecPerBlock: 16, groups: [[4, 27]] },
+  { ecPerBlock: 18, groups: [[4, 31]] },
+  { ecPerBlock: 22, groups: [[2, 38], [2, 39]] },
+  { ecPerBlock: 22, groups: [[3, 36], [2, 37]] },
+  { ecPerBlock: 26, groups: [[4, 43], [1, 44]] },
+]
+
+// ── GF(256) 运算（本原多项式 0x11D） ──────────────────────────────
+
+const GF_EXP = new Uint8Array(512)
+const GF_LOG = new Uint8Array(256)
+
+{
+  let x = 1
+  for (let i = 0; i < 255; i++) {
+    GF_EXP[i] = x
+    GF_LOG[x] = i
+    x <<= 1
+    if ((x & 0x100) !== 0) x ^= 0x11d
+  }
+  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255] ?? 0
+}
+
+/** GF(256) 乘法。 */
+function gfMul(a        , b        )         {
+  if (a === 0 || b === 0) return 0
+  return GF_EXP[(GF_LOG[a] ?? 0) + (GF_LOG[b] ?? 0)] ?? 0
+}
+
+/** 多项式乘法（最高次在前）。 */
+function polyMul(a                   , b                   )           {
+  const result = new Array        (a.length + b.length - 1).fill(0)
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < b.length; j++) {
+      result[i + j] ^= gfMul(a[i] ?? 0, b[j] ?? 0)
+    }
+  }
+  return result
+}
+
+/** 生成 `degree` 次 Reed-Solomon 生成多项式（最高次在前）。 */
+function rsGeneratorPoly(degree        )           {
+  let poly           = [1]
+  for (let i = 0; i < degree; i++) {
+    poly = polyMul(poly, [1, GF_EXP[i] ?? 0])
+  }
+  return poly
+}
+
+/** 计算 Reed-Solomon 纠错码字（综合除法取余）。 */
+function rsEncode(data                   , ecCount        )           {
+  const gen = rsGeneratorPoly(ecCount)
+  const buf = [...data, ...new Array        (ecCount).fill(0)]
+  for (let i = 0; i < data.length; i++) {
+    const coef = buf[i] ?? 0
+    if (coef === 0) continue
+    for (let j = 0; j < gen.length; j++) {
+      buf[i + j] ^= gfMul(gen[j] ?? 0, coef)
+    }
+  }
+  return buf.slice(data.length)
+}
+
+// ── 数据编码 ──────────────────────────────────────────────────────
+
+/** 选能容纳 `byteLength` 字节的最小版本；都装不下返回 undefined。 */
+function pickVersion(byteLength        )                     {
+  for (let version = 1; version <= 10; version++) {
+    const capacityBits = (DATA_CODEWORDS[version] ?? 0) * 8
+    // 模式指示符 4 位 + 字符计数（版本 1–9 是 8 位，10 起是 16 位）
+    const overheadBits = 4 + (version <= 9 ? 8 : 16)
+    if (overheadBits + byteLength * 8 <= capacityBits) return version
+  }
+  return undefined
+}
+
+/**
+ * 把字节编码成**交织前**的完整码字序列（数据 + 纠错，按块交织）。
+ */
+function buildCodewords(bytes                   , version        )           {
+  const blocks = EC_BLOCKS_M[version]
+  if (blocks === undefined) throw new Error(`raccoon: 不支持的二维码版本 ${version}`)
+
+  const totalDataCodewords = DATA_CODEWORDS[version] ?? 0
+  const capacityBits = totalDataCodewords * 8
+
+  // 1) 位流：模式 + 计数 + 数据 + 终止符 + 补齐
+  const bits           = []
+  const pushBits = (value        , length        )       => {
+    for (let i = length - 1; i >= 0; i--) bits.push((value >> i) & 1)
+  }
+  pushBits(0b0100, 4) // byte 模式
+  pushBits(bytes.length, version <= 9 ? 8 : 16)
+  for (const byte of bytes) pushBits(byte, 8)
+
+  // 终止符最多 4 位（容量刚好时可以为 0 位）
+  const terminator = Math.min(4, capacityBits - bits.length)
+  pushBits(0, terminator)
+  // 补齐到字节边界
+  while (bits.length % 8 !== 0) bits.push(0)
+  // 交替填充字节
+  const PAD_BYTES = [0xec, 0x11]
+  for (let i = 0; bits.length < capacityBits; i++) {
+    pushBits(PAD_BYTES[i % 2] ?? 0, 8)
+  }
+
+  // 2) 位流 → 数据码字
+  const dataCodewords           = []
+  for (let i = 0; i < bits.length; i += 8) {
+    let byte = 0
+    for (let j = 0; j < 8; j++) byte = (byte << 1) | (bits[i + j] ?? 0)
+    dataCodewords.push(byte)
+  }
+
+  // 3) 切块 + 逐块算纠错
+  const dataBlocks             = []
+  const ecBlocks             = []
+  let offset = 0
+  for (const [count, dataPerBlock] of blocks.groups) {
+    for (let b = 0; b < count; b++) {
+      const block = dataCodewords.slice(offset, offset + dataPerBlock)
+      offset += dataPerBlock
+      dataBlocks.push(block)
+      ecBlocks.push(rsEncode(block, blocks.ecPerBlock))
+    }
+  }
+
+  // 4) 交织：先按序取各块的数据码字，再按序取各块的纠错码字
+  const result           = []
+  const maxDataLen = Math.max(...dataBlocks.map((b) => b.length))
+  for (let i = 0; i < maxDataLen; i++) {
+    for (const block of dataBlocks) {
+      if (i < block.length) result.push(block[i] ?? 0)
+    }
+  }
+  for (let i = 0; i < blocks.ecPerBlock; i++) {
+    for (const block of ecBlocks) {
+      result.push(block[i] ?? 0)
+    }
+  }
+  return result
+}
+
+// ── 矩阵构造 ──────────────────────────────────────────────────────
+
+/** 对齐图案中心坐标（版本 1 无）。 */
+function alignmentPositions(version        , size        )           {
+  if (version === 1) return []
+  const numAlign = Math.floor(version / 7) + 2
+  const step = Math.ceil((version * 4 + 4) / (numAlign * 2 - 2)) * 2
+  const result = [6]
+  for (let pos = size - 7; result.length < numAlign; pos -= step) {
+    result.splice(1, 0, pos)
+  }
+  return result
+}
+
+/** 画 finder pattern（含分隔符，`x`/`y` 是中心）。 */
+function drawFinderPattern(
+  modules             , isFunction             , size        , x        , y        ,
+)       {
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -4; dx <= 4; dx++) {
+      const xx = x + dx
+      const yy = y + dy
+      if (xx < 0 || xx >= size || yy < 0 || yy >= size) continue
+      const dist = Math.max(Math.abs(dx), Math.abs(dy))
+      // dist 4 = 分隔符（浅色），2 = 内圈（浅色），其余深色
+      const dark = dist !== 2 && dist !== 4
+      modules[yy] [xx] = dark
+      isFunction[yy] [xx] = true
+    }
+  }
+}
+
+/** 画 alignment pattern（`x`/`y` 是中心）。 */
+function drawAlignmentPattern(
+  modules             , isFunction             , x        , y        ,
+)       {
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const dark = Math.max(Math.abs(dx), Math.abs(dy)) !== 1
+      modules[y + dy] [x + dx] = dark
+      isFunction[y + dy] [x + dx] = true
+    }
+  }
+}
+
+/** 画全部功能图案（timing / finder / alignment / 版本信息）。 */
+function drawFunctionPatterns(
+  modules             , isFunction             , size        , version        ,
+)       {
+  // timing pattern
+  for (let i = 0; i < size; i++) {
+    const dark = i % 2 === 0
+    modules[6] [i] = dark
+    isFunction[6] [i] = true
+    modules[i] [6] = dark
+    isFunction[i] [6] = true
+  }
+
+  // 三个 finder（会覆盖部分 timing，符合规范）
+  drawFinderPattern(modules, isFunction, size, 3, 3)
+  drawFinderPattern(modules, isFunction, size, size - 4, 3)
+  drawFinderPattern(modules, isFunction, size, 3, size - 4)
+
+  // alignment
+  const positions = alignmentPositions(version, size)
+  const n = positions.length
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      // 跳过三个 finder 角落
+      const isCorner = (i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)
+      if (isCorner) continue
+      drawAlignmentPattern(modules, isFunction, positions[i] ?? 0, positions[j] ?? 0)
+    }
+  }
+
+  // 预留格式信息区（稍后写入真实值）
+  drawFormatBits(modules, isFunction, size, 0)
+
+  // 版本信息（版本 >= 7）
+  if (version >= 7) {
+    let rem = version
+    for (let i = 0; i < 12; i++) {
+      rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25)
+    }
+    const bits = (version << 12) | rem
+    for (let i = 0; i < 18; i++) {
+      const dark = ((bits >> i) & 1) === 1
+      const a = size - 11 + (i % 3)
+      const b = Math.floor(i / 3)
+      modules[b] [a] = dark
+      isFunction[b] [a] = true
+      modules[a] [b] = dark
+      isFunction[a] [b] = true
+    }
+  }
+}
+
+/**
+ * 写入格式信息（纠错等级 + 掩码号），两份拷贝。
+ *
+ * 纠错等级 M 的 `formatBits` 是 `0b00`。
+ */
+function drawFormatBits(
+  modules             , isFunction             , size        , mask        ,
+)       {
+  const data = (0b00 << 3) | mask
+  let rem = data
+  for (let i = 0; i < 10; i++) {
+    rem = (rem << 1) ^ ((rem >>> 9) * 0x537)
+  }
+  const bits = ((data << 10) | rem) ^ 0x5412
+
+  const set = (x        , y        , dark         )       => {
+    modules[y] [x] = dark
+    isFunction[y] [x] = true
+  }
+  const bit = (i        )          => ((bits >> i) & 1) === 1
+
+  // 第一份：第 8 列（行 0..5、7、8）+ 第 8 行（列 8、7、5..0）
+  for (let i = 0; i <= 5; i++) set(8, i, bit(i))
+  set(8, 7, bit(6))
+  set(8, 8, bit(7))
+  set(7, 8, bit(8))
+  for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i))
+
+  // 第二份：第 8 行右侧 8 列（bits 0..7）+ 第 8 列底部 **7 行**（bits 8..14）
+  //
+  // ⚠️ 底部 7 格是 **`size-7` 到 `size-1`**（版本 1 即 y=14..20），
+  // 不是 `size-15+i`（那会写到 y=6..12，把 timing 行与数据格一起污染）。
+  // `(8, size-8)` 是固定的深色模块，不承载格式位。
+  for (let i = 0; i < 8; i++) set(size - 1 - i, 8, bit(i))
+  for (let i = 8; i < 15; i++) set(8, size - 7 + (i - 8), bit(i))
+
+  // 固定的深色模块
+  set(8, size - 8, true)
+}
+
+/** 按 zigzag 从右下向上填充数据位。 */
+function drawCodewords(
+  modules             , isFunction             , size        , codewords                   ,
+)       {
+  let i = 0
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5 // 跳过 timing 列
+    for (let vert = 0; vert < size; vert++) {
+      for (let j = 0; j < 2; j++) {
+        const x = right - j
+        const upward = ((right + 1) & 2) === 0
+        const y = upward ? size - 1 - vert : vert
+        if (isFunction[y] [x] !== true && i < codewords.length * 8) {
+          const byte = codewords[i >>> 3] ?? 0
+          modules[y] [x] = ((byte >> (7 - (i & 7))) & 1) === 1
+          i++
+        }
+        // 剩余位（0–7 个）保持构造时的浅色，符合规范
+      }
+    }
+  }
+}
+
+/** 应用掩码（XOR，自逆）。 */
+function applyMask(
+  modules             , isFunction             , size        , mask        ,
+)       {
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (isFunction[y] [x] === true) continue
+      let invert
+      switch (mask) {
+        case 0: invert = (x + y) % 2 === 0; break
+        case 1: invert = y % 2 === 0; break
+        case 2: invert = x % 3 === 0; break
+        case 3: invert = (x + y) % 3 === 0; break
+        case 4: invert = (Math.floor(y / 2) + Math.floor(x / 3)) % 2 === 0; break
+        case 5: invert = ((x * y) % 2) + ((x * y) % 3) === 0; break
+        case 6: invert = (((x * y) % 2) + ((x * y) % 3)) % 2 === 0; break
+        default: invert = (((x + y) % 2) + ((x * y) % 3)) % 2 === 0; break
+      }
+      if (invert) modules[y] [x] = !modules[y] [x]
+    }
+  }
+}
+
+/**
+ * 按规范的 4 条规则计算掩码惩罚分（越小越好）。
+ *
+ * - N1 = 3：同色连续 5 个以上，每多一个 +1
+ * - N2 = 3：2×2 同色块
+ * - N3 = 40：出现 finder-like 图案（`1011101` 前后带 4 个浅色）
+ * - N4 = 10：深浅比例偏离 50%（每 5% 一档）
+ */
+function computePenalty(modules             , size        )         {
+  const N1 = 3
+  const N2 = 3
+  const N3 = 40
+  const N4 = 10
+  let result = 0
+
+  // 规则 1 + 3：逐行
+  for (let y = 0; y < size; y++) {
+    const row = modules[y]
+    result += penaltyForLine(row, size, N1, N3)
+  }
+  // 规则 1 + 3：逐列
+  for (let x = 0; x < size; x++) {
+    const col            = []
+    for (let y = 0; y < size; y++) col.push(modules[y] [x] === true)
+    result += penaltyForLine(col, size, N1, N3)
+  }
+
+  // 规则 2：2×2 同色块
+  for (let y = 0; y < size - 1; y++) {
+    for (let x = 0; x < size - 1; x++) {
+      const c = modules[y] [x]
+      if (c === modules[y] [x + 1] && c === modules[y + 1] [x] && c === modules[y + 1] [x + 1]) {
+        result += N2
+      }
+    }
+  }
+
+  // 规则 4：深浅比例
+  let dark = 0
+  for (const row of modules) {
+    for (const cell of row) if (cell) dark++
+  }
+  const total = size * size
+  const k = Math.ceil(Math.abs(dark * 20 - total * 10) / total) - 1
+  result += Math.max(0, k) * N4
+
+  return result
+}
+
+/** 单行/单列的规则 1 与规则 3 惩罚。 */
+function penaltyForLine(
+  line                    , size        , N1        , N3        ,
+)         {
+  let result = 0
+
+  // 规则 1：连续同色
+  let runLength = 1
+  for (let i = 1; i < size; i++) {
+    if (line[i] === line[i - 1]) {
+      runLength++
+    } else {
+      if (runLength >= 5) result += N1 + (runLength - 5)
+      runLength = 1
+    }
+  }
+  if (runLength >= 5) result += N1 + (runLength - 5)
+
+  // 规则 3：finder-like 图案（两个方向的 11 位窗口）
+  const PATTERN_A = [true, false, true, true, true, false, true, false, false, false, false]
+  const PATTERN_B = [false, false, false, false, true, false, true, true, true, false, true]
+  for (let i = 0; i + 11 <= size; i++) {
+    let matchA = true
+    let matchB = true
+    for (let j = 0; j < 11; j++) {
+      if (line[i + j] !== PATTERN_A[j]) matchA = false
+      if (line[i + j] !== PATTERN_B[j]) matchB = false
+      if (!matchA && !matchB) break
+    }
+    if (matchA) result += N3
+    if (matchB) result += N3
+  }
+
+  return result
+}
+
+/**
+ * 生成 QR 模块矩阵。
+ *
+ * ⚠️ 只实现 byte 模式 + 纠错等级 M + 版本 1–10 —— 本插件的用途是编码一个
+ * 约 145 字节的固定形态 URL。超出容量时**抛错**，由调用方缩短内容，
+ * 而不是静默产出扫不出来的坏码。
+ */
+function buildQrMatrix(
+  text        ,
+  options                                                             = {},
+)           {
+  const level = options.errorCorrection ?? 'M'
+  if (level !== 'M') {
+    throw new Error(`raccoon: 二维码目前只支持纠错等级 M（收到 ${level}）`)
+  }
+  const forcedMask = options.mask
+  if (forcedMask !== undefined && (!Number.isInteger(forcedMask) || forcedMask < 0 || forcedMask > 7)) {
+    throw new Error(`raccoon: 掩码必须是 0..7 的整数（收到 ${String(forcedMask)}）`)
+  }
+
+  const bytes = Array.from(new TextEncoder().encode(text))
+  const version = pickVersion(bytes.length)
+  if (version === undefined) {
+    throw new Error(
+      `raccoon: 二维码内容过长（${bytes.length} 字节，上限 213 字节），请缩短内容`,
+    )
+  }
+
+  const size = version * 4 + 17
+  const modules              = Array.from({ length: size }, () => new Array         (size).fill(false))
+  const isFunction              = Array.from({ length: size }, () => new Array         (size).fill(false))
+
+  drawFunctionPatterns(modules, isFunction, size, version)
+  drawCodewords(modules, isFunction, size, buildCodewords(bytes, version))
+
+  // 选惩罚分最低的掩码。
+  //
+  // `options.mask` 用于**诊断与交叉验证**（与独立实现逐掩码对齐），
+  // 生产路径不传，走自动评分。
+  let bestMask = 0
+  if (forcedMask !== undefined) {
+    bestMask = forcedMask
+  } else {
+    let bestPenalty = Number.POSITIVE_INFINITY
+    for (let mask = 0; mask < 8; mask++) {
+      applyMask(modules, isFunction, size, mask)
+      drawFormatBits(modules, isFunction, size, mask)
+      const penalty = computePenalty(modules, size)
+      if (penalty < bestPenalty) {
+        bestPenalty = penalty
+        bestMask = mask
+      }
+      applyMask(modules, isFunction, size, mask) // XOR 自逆，撤销
+    }
+  }
+  applyMask(modules, isFunction, size, bestMask)
+  drawFormatBits(modules, isFunction, size, bestMask)
+
+  return { size, modules }
+}
+
+/**
+ * 把矩阵渲染成内联 SVG 字符串。
+ *
+ * 用 SVG 而非 canvas：登录页直接把它插进 DOM 即可，无需任何 JS 绘图调用，
+ * 且在任意缩放下都清晰（`shape-rendering: crispEdges` 保证模块边缘锐利）。
+ */
+function renderQrSvg(
+  text        ,
+  options                                                                    = {},
+)         {
+  const px = options.size ?? 158
+  const margin = options.margin ?? 4
+  const dark = options.dark ?? '#000000'
+  const light = options.light ?? '#ffffff'
+
+  const { size, modules } = buildQrMatrix(text)
+  const dim = size + margin * 2
+
+  const segments           = []
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (modules[y]?.[x] === true) {
+        segments.push(`M${x + margin},${y + margin}h1v1h-1z`)
+      }
+    }
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" `
+    + `viewBox="0 0 ${dim} ${dim}" shape-rendering="crispEdges" role="img">`
+    + `<rect width="${dim}" height="${dim}" fill="${light}"/>`
+    + `<path d="${segments.join('')}" fill="${dark}"/>`
+    + '</svg>'
+}
+
+      return buildQrMatrix
+    })()
     // The display label must never replace the routing key in requests.
     const eacDisplayName = (value, catalog = false) => typeof value === 'string'
       ? (catalog === true || value.startsWith('eac_models/') || value.startsWith('eac/') || /\/nemotron-/i.test(value)
@@ -9613,11 +11704,11 @@ function compareVersions(a, b) {
       rememberEacLogin(null)
       return null
     }
-    function eacFailureText(error, t) {
+    function eacFailureText(error, t, connection = t('eac.network.unreachable'), fallback = connection) {
       const reason = String(error?.error ?? error?.message ?? error ?? '')
       const code = error?.code ?? ''
       const key = ({
-        EAC_GATEWAY_UNREACHABLE: t('eac.network.unreachable'), EAC_GATEWAY_TIMEOUT: t('eac.network.unreachable'),
+        EAC_GATEWAY_UNREACHABLE: connection, EAC_GATEWAY_TIMEOUT: connection,
         EAC_EGRESS_DISABLED: t('eac.network.disabled'), EAC_EGRESS_UNRESPONSIVE: t('eac.network.egressFailed'),
         EAC_EGRESS_AUTH_REQUIRED: t('eac.network.egressAuth'), EAC_EGRESS_INACTIVE: t('eac.network.egressInactive'),
         EAC_EGRESS_INVALID: t('eac.network.egressInvalid'),
@@ -9626,7 +11717,7 @@ function compareVersions(a, b) {
         EAC_AUTH_PERSIST_FAILED: t('eac.saveFailed'), EAC_LANE_UNAVAILABLE: t('eac.noLane'),
         EAC_BAD_LINK: t('eac.sessionExpired'), EAC_GATEWAY_INVALID_RESPONSE: t('eac.network.invalid'),
       })[code] ?? ({
-        unreachable: t('eac.network.unreachable'), timeout: t('eac.network.unreachable'), 'binding-unavailable': t('eac.bindingUnavailable'),
+        unreachable: connection, timeout: connection, 'binding-unavailable': t('eac.bindingUnavailable'),
         'egress-disabled': t('eac.network.disabled'), 'egress-unresponsive': t('eac.network.egressFailed'),
         'egress-auth-required': t('eac.network.egressAuth'), 'egress-inactive': t('eac.network.egressInactive'),
         'egress-invalid': t('eac.network.egressInvalid'),
@@ -9634,19 +11725,81 @@ function compareVersions(a, b) {
         'not-writable': t('eac.saveFailed'), malformed: t('eac.network.invalid'),
         'gateway-http-401': t('eac.network.authRequired'), 'gateway-http-403': t('eac.network.forbidden'),
       })[reason]
-      if (key) return key
+      if (typeof key === 'string') return key
       const status = Number.isInteger(error?.gatewayStatus) ? error.gatewayStatus : /^gateway-http-\d{3}$/.test(reason) ? Number(reason.slice(-3)) : null
-      return status === null ? t('eac.network.unreachable') : t('eac.network.http').replace('{status}', String(status))
+      return status === null ? fallback : t('eac.network.http').replace('{status}', String(status))
+    }
+    // A failed check may still carry a complete local record. Missing fields
+    // alone cannot confirm a logout. A new save is a new session even if the
+    // login is unchanged.
+    function eacSessionChanged(previous, data) {
+      if (data?.local === false) return data.savedAt === 0 && data.login === '' && data.authorized === false
+      return data?.local === true && typeof data.login === 'string' && Number.isFinite(data.savedAt) && data.savedAt > 0
+        && (previous?.local === false || previous?.login !== data.login
+          || (previous?.savedAt > 0 && previous.savedAt !== data.savedAt))
+    }
+    function eacNoticeAfterCheck(notice, network, data) {
+      if (notice.failure && network?.gateway === 'reachable') return { ...notice, recovered: true }
+      if (notice.login === undefined || !data) return notice
+      if (eacSessionChanged(notice, data)) return ''
+      if (!data.unverified && (data.authorized === false || data.starred === false || (data.login && data.login !== notice.login))) return ''
+      return data.local && data.savedAt > 0 ? { ...notice, savedAt: data.savedAt } : notice
+    }
+    function eacOutletMessage(code, t) {
+      switch (code) {
+        case 'EAC_EGRESS_AUTH_REQUIRED': return t('eac.network.egressAuth')
+        case 'EAC_EGRESS_INACTIVE': return t('eac.network.egressInactive')
+        case 'EAC_EGRESS_INVALID': return t('eac.network.egressInvalid')
+        case 'EAC_EGRESS_UNRESPONSIVE': return t('eac.network.egressFailed')
+        case 'EAC_SYSTEM_PROXY_UNAVAILABLE': return t('eac.network.systemProxy')
+        default: return ''
+      }
+    }
+    // Status probes carry machine codes only. Never interpret a response body
+    // as a diagnosis, or infer an outage from an unknown error.
+    function eacProbeMessage(network, t) {
+      switch (network?.code) {
+        case 'EAC_GATEWAY_HTTP': {
+          const status = network.gatewayStatus
+          return Number.isInteger(status) && status >= 300 && status <= 599
+            ? t('eac.network.http').replace('{status}', String(status)) : ''
+        }
+        case 'EAC_GATEWAY_FAILED': return t('eac.network.interrupted')
+        case 'EAC_GATEWAY_TIMEOUT': return t('eac.network.timeout')
+        case 'EAC_GATEWAY_UNREACHABLE': return network.gateway === 'unreachable' ? t('eac.network.unreachable') : ''
+        case 'EAC_AUTH_REQUIRED': return t('eac.network.authRequired')
+        case 'EAC_GATEWAY_FORBIDDEN': return t('eac.network.forbidden')
+        case 'EAC_GATEWAY_INVALID_RESPONSE': return network.gateway === 'reachable' ? t('eac.network.invalid') : ''
+        case 'EAC_EGRESS_DISABLED': return t('eac.network.disabled')
+        default: return ''
+      }
     }
     function useEacLogin({ t, summary, onAuth }) {
       const [busy, setBusy] = useState(false)
-      const [notice, setNotice] = useState('')
+      const [feedback, setNotice] = useState('')
+      const notice = feedback.failure
+        ? feedback.failure(t).replace('{reason}', feedback.recovered ? t('eac.network.previousFailure') : t('eac.network.unreachable'))
+        : feedback.login !== undefined ? t('eac.done').replace('{login}', feedback.login) : feedback
       const [pending, setPending] = useState(restoreEacLogin)
       const [copied, setCopied] = useState(false)
-      const [diagnostics, setDiagnostics] = useState(null)
+      // A login error can arrive after a newer probe already confirmed reachability.
+      const latestT = useRef(t)
+      latestT.current = t
+      const reachableChecks = useRef(0)
+      const failureFor = (template, unconfirmed) => {
+        const before = reachableChecks.current
+        return error => {
+          // Only an explicit connection failure should acquire a recovery message on logout.
+          const reason = eacFailureText(error, latestT.current, '', unconfirmed ? null : '')
+          if (reason === null) return { failure: unconfirmed }
+          return reason ? template(latestT.current).replace('{reason}', reason)
+            : { failure: template, recovered: reachableChecks.current !== before }
+        }
+      }
+      const diagnosticRequest = useRef(null)
       const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
       const [diagnosticsBusy, setDiagnosticsBusy] = useState(false)
-      const [diagnosticsError, setDiagnosticsError] = useState('')
+      const [diagnosticsFailed, setDiagnosticsFailed] = useState(false)
       const starting = useRef(false)
       const cancelling = useRef(false)
       const attempt = useRef(0)
@@ -9660,30 +11813,46 @@ function compareVersions(a, b) {
       const statusCheck = useRef(null)
       const refresh = useCallback(() => statusCheck.current?.refresh(), [])
       useEffect(() => {
-        let timer, flight, controller
+        let timer, flight, controller, newerNetwork
+        const resetDiagnostics = () => {
+          diagnosticRequest.current?.abort()
+          diagnosticRequest.current = null
+          newerNetwork = null
+          setDiagnosticsBusy(false)
+          setDiagnosticsFailed(false)
+        }
         const cancel = () => {
+          resetDiagnostics()
           clearTimeout(timer)
           controller?.abort()
           flight = null
         }
         const check = async signal => {
+          resetDiagnostics()
           let data
           try { data = await api('/eac/status', { timeout: 20_000, signal }) }
           catch { /* Keep the last confirmed identity for the account badge. */ }
           if (signal.aborted) return
+          // A later diagnosis may have finished first. It owns the readings,
+          // never the account, Star verdict or its freshness timestamp.
+          const snapshot = newerNetwork ? { ...data, diagnostics: newerNetwork } : data
+          if (!newerNetwork && data?.network?.gateway === 'reachable') reachableChecks.current++
+          setNotice(previous => eacNoticeAfterCheck(previous, snapshot?.diagnostics ?? data?.network, data))
           if (typeof data?.authorized === 'boolean' && !data.unverified) {
-            onAuth(data)
+            onAuth(snapshot)
             // The initial summary may have preceded this fresh verdict.
             if (freshEacCatalog(data)) void latest.current?.reload?.()
           }
-          else onAuth(previous => ({
-            ...data, ...previous, authorized: previous?.authorized, unverified: true,
-            ...(data?.unverified === true ? {
-              verificationFailure: data.verificationFailure,
-              regionUnavailable: data.regionUnavailable === true,
-              network: data.network,
-            } : {}),
-          }))
+          else onAuth(previous => {
+            if (eacSessionChanged(previous, data)) {
+              return { ...snapshot, authorized: data.local ? undefined : false, unverified: true }
+            }
+            const { diagnostics, network, verificationFailure, regionUnavailable, ...identity } = previous ?? {}
+            return {
+              ...snapshot, ...identity, authorized: previous?.authorized, unverified: true,
+              ...(data?.unverified === true ? { regionUnavailable: data.regionUnavailable === true } : {}),
+            }
+          })
           // Keep ten seconds of headroom within the server's 30s Star verdict.
           const delay = discoveryAccessStatus(data) === 'verified'
             ? Math.max(1000, data.checkedAt + 20_000 - Date.now()) : 60_000
@@ -9702,7 +11871,14 @@ function compareVersions(a, b) {
           clearTimeout(timer)
           if (!document.hidden) return request()
         }
-        statusCheck.current = { refresh: request, cancel }
+        const diagnose = network => {
+          newerNetwork = network
+          if (network.gateway === 'reachable') reachableChecks.current++
+          setNotice(previous => eacNoticeAfterCheck(previous, network))
+          // Keep the status network intact: model discovery reads it for access.
+          onAuth(previous => previous && { ...previous, diagnostics: network })
+        }
+        statusCheck.current = { refresh: request, cancel, diagnose }
         document.addEventListener?.('visibilitychange', resume)
         void resume()
         return () => {
@@ -9713,21 +11889,35 @@ function compareVersions(a, b) {
       }, [onAuth])
       const latest = useRef(summary)
       latest.current = summary
-      const latestT = useRef(t)
-      latestT.current = t
 
       const openDiagnostics = async () => {
         setDiagnosticsOpen(true)
-        if (diagnosticsBusy) return
-        setDiagnosticsBusy(true); setDiagnosticsError('')
-        try { setDiagnostics(await api('/eac/diagnostics', { timeout: 22_000 })) }
-        catch (error) { setDiagnosticsError(eacFailureText(error, latestT.current)) }
-        finally { setDiagnosticsBusy(false) }
+        if (diagnosticRequest.current || !statusCheck.current) return
+        const controller = new AbortController()
+        diagnosticRequest.current = controller
+        setDiagnosticsBusy(true); setDiagnosticsFailed(false)
+        try {
+          const network = await api('/eac/diagnostics', { timeout: 22_000, signal: controller.signal })
+          if (controller.signal.aborted) return
+          if (!['reachable', 'unreachable', 'unknown', 'unconfigured'].includes(network?.gateway)) throw new Error('invalid diagnostics')
+          statusCheck.current.diagnose(network)
+        } catch {
+          if (!controller.signal.aborted) {
+            statusCheck.current.diagnose({ gateway: 'unknown' })
+            setDiagnosticsFailed(true)
+          }
+        } finally {
+          if (diagnosticRequest.current === controller) {
+            diagnosticRequest.current = null
+            setDiagnosticsBusy(false)
+          }
+        }
       }
 
       const loginSaved = result => {
         if (!statusCheck.current) return
         statusCheck.current.cancel()
+        setNotice({ login: result.login ?? '' })
         onAuth({ available: true, authorized: true, local: true, login: result.login ?? '' })
         void refresh()
         latest.current?.reload?.()
@@ -9745,12 +11935,12 @@ function compareVersions(a, b) {
           if (Date.now() - pending.startedAt >= EAC_LOGIN_TTL) {
             updatePending(null); setNotice(t('eac.expired')); return
           }
+          const failed = failureFor(t => t('eac.pollFailed'))
           try {
             const result = await api(`/eac/login/poll?link=${encodeURIComponent(pending.link)}`, { timeout: 22_000 })
             if (!alive || cancelling.current || pendingRef.current?.link !== pending.link) return
             if (result.status === 'ok') {
               updatePending(null)
-              setNotice(t('eac.done').replace('{login}', result.login ?? ''))
               loginSaved(result)
               return
             }
@@ -9766,7 +11956,7 @@ function compareVersions(a, b) {
               updatePending(null); setNotice(eacFailureText(error, t)); return
             }
             setNotice(error?.code === 'EAC_AUTH_PERSIST_FAILED' || error?.message === 'not-writable'
-              ? t('eac.saveFailed') : t('eac.pollFailed').replace('{reason}', eacFailureText(error, t)))
+              ? t('eac.saveFailed') : failed(error))
           }
           if (alive && pendingRef.current?.link === pending.link) timer = setTimeout(poll, 2500)
         }
@@ -9784,7 +11974,6 @@ function compareVersions(a, b) {
           if (result.ok !== true && result.status !== 'ok') throw new Error('cancellation unconfirmed')
           updatePending(null)
           if (result.status === 'ok') {
-            setNotice(latestT.current('eac.done').replace('{login}', result.login ?? ''))
             loginSaved(result)
           } else setNotice('')
         } catch {
@@ -9799,64 +11988,75 @@ function compareVersions(a, b) {
         if (starting.current || cancelling.current || pendingRef.current !== null) return
         starting.current = true
         const current = ++attempt.current
+        const failed = failureFor(t => t('eac.startFailed'))
         setBusy(true); setNotice('')
         try {
           const started = await post('/eac/login/start', undefined, 30_000)
           if (current !== attempt.current) return
-          if (started?.error !== undefined) { setNotice(eacFailureText(started, t)); return }
+          if (started?.error !== undefined) { setNotice(failed(started)); return }
           updatePending({ link: started.link, url: started.url, startedAt: Date.now() })
           if (started.opened !== true) setNotice(t('eac.openManually'))
         } catch (error) {
-          if (current === attempt.current) setNotice(t('eac.startFailed').replace('{reason}', eacFailureText(error, t)))
+          if (current === attempt.current) setNotice(failed(error))
         } finally { starting.current = false; setBusy(false) }
       }
       const logout = async () => {
+        const failed = failureFor(t => t('eac.logoutFailed'), t => t('eac.logoutFailedRetry'))
         attempt.current++; updatePending(null); setBusy(true)
         statusCheck.current?.cancel()
         try {
           const result = await post('/eac/logout')
-          if (result.ok !== true) throw new Error('logout unconfirmed')
+          if (result.ok !== true) { setNotice(failed(result)); return }
           if (!statusCheck.current) return
           statusCheck.current.cancel()
+          setNotice('')
           onAuth({ available: true, authorized: false, local: false, login: '' })
           latest.current?.reload?.()
-        } catch (error) { setNotice(eacFailureText(error, t)) } finally { setBusy(false); void refresh() }
+        } catch (error) { setNotice(failed(error)) } finally { setBusy(false); void refresh() }
       }
       return { busy, notice, pending, copied, setCopied, refresh, login, logout, cancel,
-        diagnostics, diagnosticsOpen, diagnosticsBusy, diagnosticsError, openDiagnostics }
+        diagnosticsOpen, diagnosticsBusy, diagnosticsError: diagnosticsFailed ? t('eac.network.diagnosisFailed') : '', openDiagnostics }
+    }
+
+    function eacGateway(auth) {
+      return auth?.diagnostics?.gateway ?? auth?.network?.gateway ?? (auth?.available === false ? 'unconfigured'
+        : auth?.unverified === true ? auth?.verificationFailure === 'gateway-unreachable' ? 'unreachable' : 'unknown'
+          : auth?.checkedAt > 0 ? 'reachable' : 'unknown')
     }
 
     function EacNetworkDiagnostics({ t, auth, eacLogin, settings }) {
-      const { diagnostics, diagnosticsOpen, diagnosticsBusy, diagnosticsError, openDiagnostics } = eacLogin
-      const gateway = diagnostics?.gateway ?? auth?.network?.gateway ?? (auth?.available === false ? 'unconfigured'
-        : auth?.unverified === true ? auth?.verificationFailure === 'gateway-unreachable' ? 'unreachable' : 'unknown'
-          : auth?.checkedAt > 0 ? 'reachable' : 'unknown')
-      const egress = diagnostics?.egress ?? auth?.network?.egress ?? (settings?.egress ? {
-        enabled: settings.egress.enabled === true, active: settings.egress.active === true,
-        mode: settings.egress.mode, lastError: settings.egress.error ? 'EAC_EGRESS_UNRESPONSIVE' : '',
-      } : null)
-      const egressMessage = ({
-        EAC_EGRESS_UNRESPONSIVE: t('eac.network.egressFailed'), EAC_EGRESS_AUTH_REQUIRED: t('eac.network.egressAuth'),
-        EAC_EGRESS_INACTIVE: t('eac.network.egressInactive'), EAC_EGRESS_INVALID: t('eac.network.egressInvalid'),
-      })[egress?.code ?? egress?.lastError] ?? ''
-      const failed = Boolean(egressMessage || egress?.lastError)
-      const gatewayText = ({ reachable: t('eac.network.reachable'), unreachable: t('eac.pillUnreachable'), unconfigured: t('eac.network.unconfigured') })[gateway] ?? t('eac.network.unknown')
+      const { diagnosticsOpen, diagnosticsBusy, diagnosticsError, openDiagnostics } = eacLogin
+      const network = auth?.diagnostics ?? auth?.network
+      const gateway = eacGateway(auth)
+      const egress = network?.egress ?? settings?.egress
+      const outletCode = eacOutletMessage(network?.code, t) ? network.code : egress?.code
+      const lastError = outletCode && outletCode !== 'EAC_EGRESS_DISABLED' ? outletCode
+        : egress?.lastError || (egress?.error ? 'unknown' : '')
+      const egressMessage = eacOutletMessage(lastError, t)
+      const message = eacProbeMessage(network, t) || (!diagnosticsOpen && egressMessage)
+      const mode = egress?.mode ?? settings?.egress?.mode
+      const gatewayText = gateway === 'reachable' ? t('eac.network.reachable') : gateway === 'unreachable' ? t('eac.pillUnreachable')
+        : gateway === 'unconfigured' ? t('eac.network.unconfigured') : t('eac.network.unknown')
       return h('div', { id: 'ofm-eac-diagnostics', className: 'ofm_eacdiag', 'aria-label': t('eac.network.title') },
         h('div', { className: 'ofm_row' },
           h('b', null, t('eac.network.title')),
           h(Pill, { tone: gateway === 'reachable' ? 'ok' : 'warn' }, gatewayText),
           h(Button, { kind: 'ghost', disabled: diagnosticsBusy, onClick: openDiagnostics }, diagnosticsBusy ? t('loading') : t('eac.network.open'))),
+        message ? h('p', { className: 'ofm_note' }, message) : null,
         diagnosticsOpen ? h('div', { className: 'ofm_eacdiagbody', role: 'status', 'aria-live': 'polite' },
           h('dl', { className: 'ofm_eacdiagreadings' },
             h('dt', null, t('eac.network.gateway')), h('dd', null, gatewayText),
-            h('dt', null, t('eac.network.egress')), h('dd', null, egress === null ? t('eac.network.unknown')
-              : egressMessage ? egressMessage : failed ? t('eac.network.egressFailedLabel') : egress.active ? t('eac.network.enabled') : t('eac.network.disabledLabel')),
-            h('dt', null, t('eac.network.mode')), h('dd', null, egress?.mode === 'client' ? t('eac.network.mode.client') : egress?.mode === 'subscription' ? t('eac.network.mode.subscription') : t('eac.network.mode.system')),
+            h('dt', null, t('eac.network.egress')), h('dd', null, !egress ? t('eac.network.unknown')
+              : egress.active ? t('eac.network.enabled') : lastError ? t('eac.network.unknown') : t('eac.network.disabledLabel')),
+            h('dt', null, t('eac.network.mode')), h('dd', null, mode === 'client' ? t('eac.network.mode.client')
+              : mode === 'subscription' ? t('eac.network.mode.subscription')
+              : mode === 'system-or-direct' || egress?.source === 'direct' || egress?.source === 'system' ? t('eac.network.mode.system') : t('eac.network.unknown')),
             h('dt', null, t('eac.network.source')), h('dd', null, egress?.source === 'custom' ? t('eac.network.source.custom')
               : egress?.source === 'environment' ? t('eac.network.source.environment')
               : egress?.source === 'system' ? t('eac.network.source.system')
               : egress?.source === 'direct' ? t('eac.network.source.direct') : t('eac.network.unknown')),
-            h('dt', null, t('eac.network.lastError')), h('dd', null, failed ? t('eac.network.egressFailedLabel') : t('eac.network.noError'))),
+            h('dt', null, t('eac.network.lastError')), h('dd', null, lastError === 'EAC_EGRESS_UNRESPONSIVE'
+              ? t('eac.network.egressFailedLabel') : egressMessage || (lastError ? t('eac.network.unknown') : t('eac.network.noError')))),
           h('p', { className: 'ofm_note' }, t('eac.network.region')),
           h('p', { className: 'ofm_note' }, t('eac.network.proxyHelp')),
           diagnosticsError ? h('p', { className: 'ofm_note', role: 'alert' }, diagnosticsError) : null,
@@ -9873,7 +12073,7 @@ function compareVersions(a, b) {
           : null,
         h(Pill, { tone: !auth.unverified && auth.starred === true ? 'ok' : 'warn' },
           auth.unverified || typeof auth.starred !== 'boolean' ? t('eac.starUnknown') : auth.starred ? t('eac.starred') : t('eac.notStarred')),
-        auth.unverified === true ? h(Pill, { tone: 'warn' }, auth.verificationFailure === 'gateway-unreachable'
+        auth.unverified === true ? h(Pill, { tone: 'warn' }, eacGateway(auth) === 'unreachable'
           ? t('eac.pillUnreachable') : t('eac.pillUnverified')) : null)
     }
 
@@ -9907,9 +12107,10 @@ function compareVersions(a, b) {
             ? h('p', { className: 'ofm_note', role: 'status' }, t('eac.requestBodyRecorded'))
             : h(Button, { kind: 'ghost', onClick: acknowledgeBody }, t('eac.requestBodyAck')),
           bodyAckFailed ? h('p', { className: 'ofm_note', role: 'alert' }, t('eac.requestBodySaveFailed')) : null),
-        auth.authorized === true
+        auth.authorized === true || (auth.unverified && auth.local && auth.authorized === undefined)
           ? h('div', { className: 'ofm_row' },
-            h('span', { className: 'ofm_note' }, t('eac.loggedIn').replace('{login}', auth.login !== '' && auth.login !== undefined ? auth.login : '—').replace('{when}', ago(auth.lastCheck, t.locale))),
+            h('span', { className: 'ofm_note' }, (auth.authorized ? t('eac.loggedIn') : t('eac.localAccount'))
+              .replace('{login}', auth.login || '—').replace('{when}', ago(auth.lastCheck, t.locale))),
             h(Button, { disabled: busy, onClick: refresh }, t('eac.recheck')),
             h(Button, { disabled: busy, onClick: logout }, t('eac.logout')))
           : h('div', { className: 'ofm_row' },
@@ -10082,7 +12283,7 @@ function compareVersions(a, b) {
     function Forward(props) {
       const { settings, t, onApply, busy } = props
       const [draft, setDraft] = useState(settings.forward)
-      useEffect(() => setDraft(settings.forward), [settings.forward?.enabled, settings.forward?.host, settings.forward?.port, settings.forward?.lan?.enabled, settings.forward?.lan?.port, settings.forward?.lan?.running])
+      useEffect(() => setDraft(settings.forward), [settings.forward?.enabled, settings.forward?.host, settings.forward?.port, settings.forward?.running, settings.forward?.actualPort, settings.forward?.error, settings.forward?.notice, settings.forward?.lan?.enabled, settings.forward?.lan?.port, settings.forward?.lan?.running, settings.forward?.lan?.actualPort, settings.forward?.lan?.error])
       const [key, setKey] = useState('')
       const [shown, setShown] = useState(false)
       const [copied, setCopied] = useState('')
@@ -10196,8 +12397,11 @@ function compareVersions(a, b) {
       useEffect(() => setDraft(settings.egress ?? {}), [settings.egress?.enabled, settings.egress?.mode, settings.egress?.urlLabel, settings.egress?.hasUrl, settings.egress?.active, settings.egress?.error, settings.egress?.subscriptionIntervalSeconds])
       const [urlShown, setUrlShown] = useState(false)
       const [urlValue, setUrlValue] = useState('')
+      const [urlError, setUrlError] = useState('')
       const [copied, setCopied] = useState('')
-      const readUrl = () => api('/egress/url').then(payload => String(payload?.url ?? '')).catch(() => '')
+      const readUrl = () => api('/egress/url')
+        .then(payload => { setUrlError(''); return String(payload?.url ?? '') })
+        .catch(error => { setUrlError(String(error?.message ?? error)); return '' })
       // Which node url-test is carrying traffic on, and what the last gateway
       // round trip cost. mihomo re-ranks on its own schedule, so while the outlet
       // is on this polls instead of trusting the snapshot that shipped with the
@@ -10254,7 +12458,7 @@ function compareVersions(a, b) {
         h('div', { className: 'ofm_row' },
           h('span', { className: 'ofm_note' }, t('egress.url')),
           h('code', { className: 'ofm_mono', style: { padding: '4px 8px', flex: 1, minWidth: 200, letterSpacing: urlShown ? 0 : 1 } },
-            urlShown ? (urlValue === '' ? t('egress.urlNone') : urlValue) : urlMask),
+            urlError !== '' ? `${t('dash.error')}: ${urlError}` : urlShown ? (urlValue === '' ? t('egress.urlNone') : urlValue) : urlMask),
           h(Button, { kind: 'ghost', onClick: revealUrl }, urlShown ? t('forward.hide') : t('forward.show')),
           h(Button, { kind: 'ghost', onClick: copyUrl }, copied === 'egressUrl' ? t('forward.copied') : t('forward.copy')),
           // Deleting the address is still a thing the owner may want, and the
@@ -10303,7 +12507,7 @@ function compareVersions(a, b) {
      * again, which is the same trade the global outlet makes.
      */
     function LaneExits(props) {
-      const { summary, t, onApply, busy } = props
+      const { summary, t, onApply, busy, reloadSummary } = props
       const freeLane = summary?.freeLane ?? {}
       const exits = Array.isArray(freeLane.exits) ? freeLane.exits : []
       const configured = freeLane.proxyConfigured === true
@@ -10355,7 +12559,7 @@ function compareVersions(a, b) {
           setNote(released
             ? t('laneLock.released')
             : t('laneExits.cleared').replace('{count}', String(payload?.exits ?? 0)))
-          summary.reload?.()
+          reloadSummary?.()
         } catch (error) {
           setNote(t('laneExits.testFail').replace('{message}', String(error?.message ?? error).slice(0, 120)))
         } finally {
@@ -10431,7 +12635,14 @@ function compareVersions(a, b) {
       const { summary, t, onApply, busy, effects, toggleEffects } = props
       const settings = summary.settings
       const [draft, setDraft] = useState(settings)
-      useEffect(() => setDraft(settings), [summary])
+      const dirtyFields = useRef(new Set())
+      useEffect(() => {
+        setDraft(current => ({
+          ...settings,
+          ...(dirtyFields.current.has('probeIntervalMinutes') ? { probeIntervalMinutes: current.probeIntervalMinutes } : {}),
+          ...(dirtyFields.current.has('defaultMaxTokens') ? { defaultMaxTokens: current.defaultMaxTokens } : {}),
+        }))
+      }, [settings.probeIntervalMinutes, settings.defaultMaxTokens, summary.updatedAt])
       return h(Panel, null,
         h('div', { className: 'ofm_row', style: { gap: 20 } },
           h(Switch, { checked: settings.enabled !== false, label: t('pref.enabled'), onChange: () => onApply({ enabled: !(settings.enabled !== false) }) }),
@@ -10448,11 +12659,11 @@ function compareVersions(a, b) {
             h(Switch, { checked: effects === true, label: t('effects.enabled'), onChange: toggleEffects })),
           h('span', { className: 'ofm_note', style: { flex: '1 1 220px', minWidth: 0 } }, t('effects.hint'))),
         h('div', { className: 'ofm_row' },
-          field(t('pref.interval'), h('input', { className: 'ofm_input', style: { maxWidth: 100 }, value: draft?.probeIntervalMinutes ?? 15, onChange: e => setDraft(c => ({ ...c, probeIntervalMinutes: Number(e.target.value.replace(/\D/g, '')) || 0 })) })),
-          field(t('pref.maxTokens'), h('input', { className: 'ofm_input', style: { maxWidth: 120 }, value: draft?.defaultMaxTokens ?? 32768, onChange: e => setDraft(c => ({ ...c, defaultMaxTokens: Number(e.target.value.replace(/\D/g, '')) || 0 })) })),
+          field(t('pref.interval'), h('input', { className: 'ofm_input', style: { maxWidth: 100 }, value: draft?.probeIntervalMinutes ?? 15, onChange: e => { dirtyFields.current.add('probeIntervalMinutes'); setDraft(c => ({ ...c, probeIntervalMinutes: Number(e.target.value.replace(/\D/g, '')) || 0 })) } })),
+          field(t('pref.maxTokens'), h('input', { className: 'ofm_input', style: { maxWidth: 120 }, value: draft?.defaultMaxTokens ?? 32768, onChange: e => { dirtyFields.current.add('defaultMaxTokens'); setDraft(c => ({ ...c, defaultMaxTokens: Number(e.target.value.replace(/\D/g, '')) || 0 })) } })),
           h(EffectBadge, { t, kind: 'nextCycle' }),
           h(EffectBadge, { t, kind: 'nextRequest' }),
-          h(Button, { kind: 'primary', disabled: busy, onClick: () => onApply({ probeIntervalMinutes: draft.probeIntervalMinutes, defaultMaxTokens: draft.defaultMaxTokens }) }, t('forward.apply'))),
+          h(Button, { kind: 'primary', disabled: busy, onClick: () => { Promise.resolve(onApply({ probeIntervalMinutes: draft.probeIntervalMinutes, defaultMaxTokens: draft.defaultMaxTokens })).then(result => { if (result === true) dirtyFields.current.clear() }).catch(() => {}) } }, t('forward.apply'))),
         h('div', { className: 'ofm_row', style: { gap: 8 } },
           h('span', { className: 'ofm_pill' }, `${t('pref.egress')}: ${summary.egress?.ip ?? '—'}${summary.egress?.country ? ` (${summary.egress.country})` : ''}`),
           h('span', { className: 'ofm_pill' }, `${t('pref.probedAt')}: ${ago(summary.probedAt, t.locale)}`)))
@@ -10761,10 +12972,12 @@ function compareVersions(a, b) {
       desktop: { repo: 'https://github.com/Ebony-Vinyl/EAC-Desktop', extra: 'https://github.com/Ebony-Vinyl/EAC-Desktop/releases' },
       pack: { repo: 'https://github.com/Ebony-Vinyl/EAC-Pack', extra: 'https://github.com/Ebony-Vinyl/EAC-Pack#git-安装' },
       designWorld: { repo: 'https://github.com/Ebony-Vinyl/EAC-design-world', extra: 'https://github.com/Ebony-Vinyl/EAC-design-world#安装' },
+      ajk: { repo: 'https://github.com/zixin947/ajk', extra: 'https://github.com/zixin947/ajk#安装' },
     }
     const RECO_DESKTOP_MARK = 'M1.4 3.1h13.2a.7.7 0 01.7.7v6a.7.7 0 01-.7.7H1.4a.7.7 0 01-.7-.7v-6a.7.7 0 01.7-.7zM5.6 12h4.8v1.4H5.6z'
     const RECO_PACK_MARK = 'M8 1.2l6.3 3.2L8 7.6 1.7 4.4 8 1.2zM12.9 7.3l1.4.7L8 11.2 1.7 8l1.4-.7L8 9.8l4.9-2.5zM12.9 10.6l1.4.7L8 14.5 1.7 11.3l1.4-.7L8 13.1l4.9-2.5z'
     const RECO_DESIGN_MARK = 'M2.6 1.6h7.1l3.7 3.7v7.1a2 2 0 01-2 2H2.6a2 2 0 01-2-2V3.6a2 2 0 012-2zm.9 1.9v7.6h9V6.1h-2.5a1 1 0 01-1-1V3.5H3.5zm8.7 2.1h.6v-1.4l-.6-.6v2zM4.2 7.1h7.6a.7.7 0 010 1.4H4.2a.7.7 0 010-1.4zm0 3h5.2a.7.7 0 010 1.4H4.2a.7.7 0 010-1.4z'
+    const RECO_AJK_MARK = 'M6 1h4l1 1.5h3a.75.75 0 010 1.5H2a.75.75 0 010-1.5h3L6 1zM3 5h10l-.8 8.4a1.5 1.5 0 01-1.5 1.4H5.3a1.5 1.5 0 01-1.5-1.4L3 5zm3 1.5v6h1.2v-6H6zm2.8 0v6H10v-6H8.8z'
     const RECO_EXT_MARK = 'M3.75 2A1.75 1.75 0 002 3.75v8.5C2 13.216 2.784 14 3.75 14h8.5A1.75 1.75 0 0014 12.25v-4.5a.75.75 0 00-1.5 0v4.5a.25.25 0 01-.25.25h-8.5a.25.25 0 01-.25-.25v-8.5a.25.25 0 01.25-.25h4.5a.75.75 0 000-1.5h-4.5zM9.5 2a.75.75 0 000 1.5h2.19L7.22 7.97a.75.75 0 101.06 1.06l4.47-4.47v2.19a.75.75 0 001.5 0v-4a.75.75 0 00-.75-.75h-4z'
 
     /** 2,034 — a star count is read, not computed, so it keeps its separators. */
@@ -10893,6 +13106,15 @@ function compareVersions(a, b) {
             body: t('picks.design.body'),
             chips: [t('picks.design.tag1'), t('picks.design.tag2'), t('picks.design.tag3'), t('picks.design.tag4')],
             repoUrl: RECO_LINKS.designWorld.repo, extraUrl: RECO_LINKS.designWorld.extra, extraLabel: t('picks.getDesign'),
+          }),
+          h(RecoCard, {
+            t, effects: props.effects, index: 3, stat: statOf('ajk'), mark: RECO_AJK_MARK,
+            name: 'AJK', repo: 'zixin947/ajk',
+            badge: t('picks.ajk.badge'),
+            tagline: t('picks.ajk.tagline'),
+            body: t('picks.ajk.body'),
+            chips: [t('picks.ajk.tag1'), t('picks.ajk.tag2'), t('picks.ajk.tag3'), t('picks.ajk.tag4')],
+            repoUrl: RECO_LINKS.ajk.repo, extraUrl: RECO_LINKS.ajk.extra, extraLabel: t('picks.getAjk'),
           })),
         picks.status === 'error' ? h('p', { className: 'ofm_reconote' }, t('picks.liveFailed')) : null,
         h('p', { className: 'ofm_reconote' }, t('picks.foot')))
@@ -11033,6 +13255,11 @@ function compareVersions(a, b) {
           h('p', { className: 'ofm_note' }, t('fb.gateBody')),
           h(Button, { onClick: () => void signIn(), disabled: busy !== '' }, t('fb.signIn'))) : null,
 
+        h('button', { className: 'ofm_community_card', type: 'button', onClick: props.onCommunity },
+          h('strong', null, t('community.chat')),
+          h('span', null, t('community.invite')),
+          h('span', { 'aria-hidden': true }, '→')),
+
         auth.signedIn ? h(Section, { title: t('fb.title'), hint: t('fb.note') },
           h('div', { className: 'ofm_panel ofm_fbform' },
             h('div', { className: 'ofm_row ofm_fbsegments', role: 'group', 'aria-label': t('fb.title') },
@@ -11069,6 +13296,29 @@ function compareVersions(a, b) {
               h(Button, { onClick: () => void submit(), disabled: !canSubmit },
                 busy === 'submit' ? '…' : t('fb.submit'))))) : null)
     }
+    function CommunityPage({ t }) {
+      const [copied, setCopied] = useState(null)
+      const qr = useMemo(() => communityQr(communityEncoder), [])
+      const external = { target: '_blank', rel: 'noopener noreferrer' }
+      return h('div', { className: 'ofm_page' },
+        h(PageHero, { title: t('community.title') }),
+        h('section', { className: 'ofm_panel ofm_community' },
+          h('div', { className: 'ofm_community_info' },
+            h('span', { className: 'ofm_note' }, t('community.group')),
+            h('strong', null, COMMUNITY.name),
+            h('div', { className: 'ofm_row' },
+              h('code', null, COMMUNITY.number),
+              h(Button, { onClick: () => copy(COMMUNITY.number, setCopied) }, t('community.copy'))),
+            h('span', { role: 'status' }, copied === null ? '' : copied ? t('community.copied') : t('community.manual')),
+            h('a', { ...external, href: COMMUNITY.join, className: 'ofm_btn primary' }, t('community.open')),
+            h('span', { className: 'ofm_note' }, t('community.hint')),
+            !/^zh/i.test(t.locale) && h('a', { ...external, href: COMMUNITY.discussions }, 'GitHub Discussions')),
+          h('figure', null,
+            h('svg', { width: 185, height: 185, viewBox: `0 0 ${qr.size} ${qr.size}`, shapeRendering: 'crispEdges', role: 'img', 'aria-label': t('community.scan') },
+              h('rect', { width: qr.size, height: qr.size, fill: '#fff' }),
+              h('path', { d: qr.path, fill: '#000' })),
+            h('figcaption', { className: 'ofm_note' }, t('community.scan')))))
+    }
 
     // ── EAC router ────────────────────────────────────────────────────────
     // Real channel logos carried over from the upstream Channel Pack client (see
@@ -11078,9 +13328,12 @@ function compareVersions(a, b) {
     const CHANNEL_ICONS = {
       'codearts': 'data:image/png;base64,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',
       
+      
       'buddy': 'data:image/png;base64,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',
       
+      
       'workbuddy': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAABcVSURBVHhe7Zt3fBRl/scHEtJ3QwSxgIgFhDvb6XlY7myn3nln15PziojtPPVEakJCeu+FQKRJCS2AInqWl9iT7M7M7mzLBkJIQjG0ECG9Zz+/3/eZmWR3Ek+ORe+ffF+vz2unPc88n/d853memd3luJEYiZEYiZEYiZEYiaERZn5/ss763hy99M4qvWnn56HCdrOOL7HohO3S/0R8iYXaoBd3fKE37Vytc7w3J8z5/mRtu3/0GGsquU5v21Wsk3a2hVZ9hNCqD6F3vg+9YzdCHe8NkV5RKNu/W1mW1933DS7Tp3zs8PUMLrtrYLvzfcjt+gh66Z02amuwqeQ6rY8fJfTSzii99d3u0P0fQWfeAR2/FXp+K3T8NiZa1ivL8j71Uz5GXVf3uZfVamg9nmXHGDZhdPkmcOUbEWjcMnCMxznMO0BtpTZT27V+zl98GeurM20v0dd8DJ20AzrjloFG/NQiqATll/YPsbmhDpGHrQjlt8LXUKwA14jaKu1AaM0nIA/cl1/6au15HTpx23Z97SfKSQnO/0Z6fgt8DBsxVdoFoeUU6rvbcbynAzsbD2GCWML2yZCGlmVwyYO4bbvWn1cRwm+O1Nd+PMwJf3oFGTfDz1CMrafqcLirDY72M6hoP4NjPR349+lvcYGwDb4M0tCyqsgLedL6PKcIMW+erpNK+nRSCXT85vOmkGG2aTXcMVzZOsw+UIaj3e0MTGXHGeztaGJq6OnE1lMH4W8sRoCxeEjZAZEXqaSPvGn9/tcRImzeotv/AUKMmxDCk6jh6vIPSXus+7q6rD3Gfb/nPn/jRkwQt6G8pQE1nS0Mzr6OJlR1NGF/RzOqO5txpq8bGfUV4MreRvCQ+pVl4yYwT8LmLVq//1UEWksmhgibu0LMW4cx8NNKx28CV7YWcw8KONHTwTKG4OzvaGJgDnQ2M2gHO1vR1NuD2QdKwZWtGVLPgMiTsLkr0FAyUev7rCNI3PK8rmo3Qvji/7n8jBswQdwKvrUBdZ0tLGuqOwbB1Ha2sO0Hu1pxvLsD33a14Xrbe+DK32ZwtfWRdFXvIYgvfl7r+6wjWNi0Vle1CyH8Rk3l7uvaZe2xZ1Puh0XZ8HJNOetn3LNGBVPX1YpDXa04rKi5rwefNR1DoHEDAowbhj9n1S6QR63vsw4dX/xViHMnghXj9KnV923/of0qTO224cqQQfr8rOkovu1u88yarlaWNTKcNhzpbmPH0PDf4+pH5GEzuNJVQ87PzuOkiW7xV1rfZx0h/EYpxLFdqZAaKTf0h5fddTbHfN8+eRtXvgZ/3PspTvZ0DrmdhgNDI9yx7g409nbhu94u3GDbhVHlaxXwg/WGOEoQImyUtL7POoKFDRJVMrThP52CFEDrTlajsadTyRo3ON0ynPruNgWMPHGkjvxkTwf6XC7s/u4wRpWvQSC/3qNu5k3Y4B2gYMc2BLOK/5PohNpt50c+hrWYZtnBwFDfcrCrZaCvkbOmnWWNJ5hO1ledUjLIBRceq9oDrmwlQtzbSt68ARQorJeCHVuVCtchiF/P5L6unsx9n7qsXVfLeULQ1iPvp22+xrXgvl6GNw8a0dLXw7JmEIz77dQ+kDEMTE/nwO11ureLZZHUdgpBxnXgSt9CgNoG8ias9x4QNfqnkr/xbXDlK9nVvsS0CU9U7YG57RTLjiNdrQqYobdTQ0+HAqZzAMyZ3m4098kiSJa2Rvyl+guMKl/NzkHeyKPW91lHoLBOCnZscTPwttun+7L7Nne5lxtufXCbr3ENuLIitu3BvR+j6MReONtPo6mvm0E43N2qAaNmjZIxPZ5gqByBocxr7etBW38P1PisqR43298FJ70NzrjaO0BBDJDW+PmTDGYFJogb8VpdGb5uPsaMksFjPe1ut1ObBoz77dSpgJHLuYOR4fSio78Pnf196O7vZ5C6+vuw6IQFN9p2eANorRTk2Iwgfu15VwAvgwkT1mP+QQNsbY1sckfG5X5m6O10oqd9WDAkdzCDWdOLdgUMAel29bO5Ua9LhkThcrm8BbQJgTwNkWvdPlXRuvs27fLQ4wkOZ3gLXHkRZu3fA6G1gRmibKHRaTgwatYM18+09fWwUWq4oK0MTH/fABjqi/rdSngFKMADkPfy51eDKyvENMtWbDl1gD15k/HBYVuGowVDWXOqhyZ+MhgSGaegfXua6rHseAWij4iIOiwg+6gdH5w+xJ7H1CAo7mDU8BLQGinQUYxAfvUwItPabcMriF+D0SxrlmPOgS9QQ68lertwqEue22izxrOf8cya9v5eZmxfxxnMrSvDFGkTOEMRA8+VLVNUyM41XlyHp/d/iq+aj2qwDMZ5ALTRw2yAm7Qgvk9c+Qro+NVYccLJ+hnKDoLjCaaN3WYEZzgw1L9Q0L4lh3mECmvAlRZglOEt+POrhpwzgF8FHyNNF5YxWLMPfM7q0YaXgFZLAY6N7ATqiTzkftXK5as2ylCEMcaVrIGB/Cq273KpGHuavkVrf8/A07YHmIGskeEMgulkmUZBHezqE3txhVQMrjQfPsa3WP3DST23+unHr2RlZli2YH9n0/kD5C+skvzs63GncxcWHzIg95gdRSecTPnHHEiplxB+2IgXa77CI/s+wkzHTkyRiqETVoMzLAf3TS5utm+Hvb2RjTJq1hAYedhu8wCjjk4EhkRQKAjubyreBVdWwOol47LkC/H9GtwvX6wCTJE2snOfF0BceYH0bD29/6UHQno4pIdEehZqwbfdrTjaQwblvoKM0mRub8dplDYfw5ZT1Uirl1DZcZqlNu2jMmrWeILpwKnewayhkYmiquMMnq3eo2RnAQJ4yhpvRJmUh/sqd58vQPlS8ncV7HZwtDeiov07ODu+Y6YJxL6O08xEdecZHOhsQm1nM7t9qC8hs9RvyJO9QTDut5NnP9OJpl65n6HhO/6IgLEC9SG58ONXIJAvcpNsOOgspB6nlgvgi8CVZmPVycrzAKgsT3rpuIGZGw4M3c8EpkaBU9fVPJBhh5UsGwQjZ83JgX5GHrbVyV6/y8XmKJsaqjDdQv1MDnwMhQhSoHgaV9eLEEzLAq3Ly+7rnscOiuq9yLQGbTTsewXImC/dVvsBM05QBsFQ1qhwhoKRR6dWDzAet5Nb1tAsl6Ks5Sjur9zFMoYrzx/IFtmgImEFU/Bw4hW5ryvLajkmpS66AEsbrd4BGs0vl/QV6/FN81EGwBPMYNZowQz0M91tGjCDWUOzZ4qDXc34R+3n8DUUMDgByu0UxJMZFchyRbLxEH45QpTPIL4QfsYCBPLLoOOXD0g+ZjlCBPnTE9hy+POFGOtcj7KWY+cOyE8okjjLCqTWm1knqgVD5gbnMwTGM2uGA6MO2y30/dVRMyaI1HFmYYyxEIEMjmxAVbCbWWZeKGQKFZbD10hA83GltAahQiFGGXLYp14jtUwIT5LrJOC+9pW4xurFCzM/YYXEWYtwW8UOlg11GjA0Mskd8HC3UzsDc6pXfUToZM9DNNV/p/EArrdtAleaiVEGuvrLZTEohUzBzIwsnbAMekWhwjKMFZZhjDEHN9o2oLS5ng0GzvZGPLzvXYwuz0KYUMiOIdHxJLU81aXjl8l1O9bAhy/wBtByydexGj6GfPz79EFmVns7DQdGmzXq7WRpa8Aj+3aDK88GV56DAJ6yhuDIUFQwMhzZjCeYAoQJBdDz+Rgr5MPZfkoZrOXo6O/FdMtqBBqzMU4owAVCPi5QylBZkgesilUIEQq9A+TvoAfMLMyq/pi9QjjSrY5OMpzBfkYGo53TUCfc6epD3BEjAo3Uz2TCj6c5TaEMSFiGIEXB7MoSmALomRnZFBmUzeZjnJCPIGMWbnds9ICjxo7GffApT8UEIQ8XKhov5rFyVD5MILhy3aEVK6ETvcqgQsmPMshYwDpDvvU4G5K1WdOgZo0bGHkm3Mcmib+rfAdcaRpGG/MQwC8b0AAcvkCBU6DAkTOEzMhQ8jBeMTtBzEUYn4UZliK0Ks9n2niociuCDKm4RMzFxWIuLhJzMUHIxYWiXA/Vx2BVvAW994DoWYaetzIxp2YP60eO93hmzeCrCOXNXp/81E26x7mDwaGs8WeZo8IpQBCJwSlAiJDPwIQKeRjLDMhGxgu5DAqZvFjMwaViDiaK2QgyJCP/KK9lw0JqPYZxfBouFbMw0ZSNiWIOLhFzWHmq50Ihl9U7rqIIYWK+t4BWYgxfgNFGmpsUQGg9zh4F1BHKfbJHYOiZi0YoitfrvgD3TQr8+Hz4MxGgAgQK+UxBfD6C+XwFTh6DE8bgyAYmMENkjkxmY5KYjctMWZhsysKlQjqmmnNwrLtFy4fF/LqPoDcmYIpy/GUmufylYjaDRfVOqFiOcWLeuQPyFQoGAFEGcGXp+NP+D9mM1310ksHIryQIDr2W+rq5Hlx5FhuKVUAEJ2AInDzohVyECrkIo6sq5uBCZoCMEBgyl4XJYhammDJxhSkTV5kyMNWcgXHGOCys+7eWDYvj3S24TsrB5WIarjRlsHKXmzIZrElilgzKWUjZ6R2gMY63MIbPZ/Lh8zDakI1Pmw4xSGrWqGCoE1dfaD20j2bFdGvlKdlDgPIQKOQhiM9DMJ8HnZDL4IwxpoMrT8ao8mSM5TMYGLo9JolkKBNTTBnM5NWmdEwzp2O6OR0zzGmYbkrFlWICbG31Wj4sXqjeholCPK4xy+Wo/BWmDAbqMpKzAJeasr0BlK8AylOUz7LoDmcJexVB73cIDnWW9LUKwaF5TlXHafgTTGPOACCCEyDkIpDPRTCfixAGJwejDam4vWIDkr8tw5JDn2OqVIAwPoWBuZxdednYNaY0BuXn5lRcZ07FDeYU/EJKwdVCDP5etU7LhsWsvWtxtRiHa82p+BkBNadhmikNVymgplTmY5Ip0xtAedIYR5EboDz48nksM9Y3OBkM9TsnmoOoz1UrT9jBlVHfk8tAkVQ4QQxODnQCPYym4tF9O9hop0Z1RyOukXJxiZDMjEwzE5hUBuZ6cwpuNCfjJikZv5SS8CspCTOlJMwQI1F8wuCGBtjdaMW1pljcLCWx4280p+A6cwqrZ7o5FVNNabi6Mpey01tAK+DL5w5oDJ/LzC869DVrCGUNwZG/VpGNvlr3GbiyZAVQLvyFHAQIOQjicxDM4GRDx2chwJjGRhxtbG6wYqwxGtewK0/GyGAyM/srKRG3Som43ZKIX1sS8BtLAn5ticNMczQia7dh/fGvEXtwJ2ZKsbhVimPHzZQScQsDlcTqIVAEffreHFwtpZ07IJ8hgHLYJwFKrpeH2E4Fjvv3TY9XUf+jZpAMJ5DPQZCQjRAhG3oCJGRgrJCBus4zGjz0dY0Lj1auwWQhBjewjJHB3CYRjATcaYnH3ZZ43GuJw2+tcbjfGof7LLG41RSOW0yLMNMUjnsssbjXGo+7LPH4jSUed1gScKuUgFukRPxCSsL15mRcuzcL06RUbwDlSr6O5QqYQVF2JNcbmRnKGoLTpzxnUfxx304FUA78hWwECNkI5LMRzMBkIVTIRJiQCR9DAlYcFz3gqMG3HMRVwlLcJCVgppSAOyzxuNMSh3sYlFg8YI3F760xeNAagz9YY/BHa7Qsm7xO239njcH91lh2/N2WOAbqdikev5IScJOUiBv3Uucff+6AfHkCVAhfPttDXFkSoo6UMiPql3Hu3zc9U/2Bcotlw1/IQgCfhSAhCyFCFvRCJsYKmRgnZCCUT8FUKReNve1upQdjUe12TBfCmTEyKIORzT9ki8bDtmg8aluKx2xL8bibaJ22P2xbyqARyPutMbjXGou7LHEMNkH/WWUC5lR58eOFMXzOV75OyqChgObUfMxMDObNYEQfKQVXmgg/giNkIZDPQjADlIlQIQNhQgYuFNNxiZgGf0M0Ig99oq2CRX3XadxtpX5mKTP4oDWagSHzj9ui8KQtCn+yR+FpeyRmuelP9kg8ZZf303GPECgbgYrGfdYY3GWJxXRhAcJP7kJbb9e5/wTPV8he61tVBB8+y03Z4EoTEH5Y7qSHi0/O1IErT4KfkIkAPhOBQiaChUyl30nHOCEdE0R6FEjFRDEZE8UE7G0/oa2GRfaR3ZhpWog/WJcyo2T4KVskg/KMfQn+Yl+Cv9oj8Dc3/VXZ/mf7Enbck7ZIPGaLYhn1W0sEfmmah4jazaAe0+VynfuPOEeLWc/7aABxhlT8zLYW7W4/J9EGDfuXSSswypjCAAUJGQgRMqAX0hEmpGG8mIaLxVRMMqVgiikFF/JRmL2/WFsNi5IT3+B205t4xBaFJwiMbQkDQ1CetYdjtj0czznCMcdNtD7bEY6/M1gRDNSTtgjca56LpxxxeK9B7j8p+lyuc/8ZMGfNnugjZHX5mHPgw2cycWUJKDph9TAxXKQeNYArjUUAn4EgIR0hQjpChTRcIKRhgkhP2jQZTMaVpiRMMydiEh+BT0/L3zS4x+IDq3GftIBlwSyWGRH4uwLlecdivOhYjJcci/Cym2j9BcdizHEsxmzHYjxheQNPWheg8Mh2NPYMfnHocrm6XC7Xuf+QnMJHyNjis38FfIwZGMWnswyytA1/O7gHza4nS4UYbUhCsJAOnZCGsUIqxompuEhMwURTMqaYknC1KREzzAmYborGHdZkfHGmEq19nTjZfQYF377H4DxhW4JZLBvCWdaQ8RcVGK9ULMQ/KxbiVTfR+isVizDbNhezrK8hqWY59rcd1DaRAHn3VwQKP3PWdB8pu2+0lA3OmAYfPgMHOk9rzzVsrG+gGXUMgoU06IU0hIkpGC+m4GIxGZeZknCFKRHTzAn4uTkeN0nxuNEchZvNEXjMkYKH7XG4W5qHx23Uj6hwFuN5JUMIDMF4rWIh/lWxYEBvECDHm3jW+g8s2ZcAw2mTtlksXC42q/X+zywUo/n0SJ/aInB8GkYZU+FoP6k937BB49vtznXgDHEIFVJxgZiCC8VkXCImYbIpEVeZEjDdnIDrzHG4WYrFbZYY3GlZijstEXjAEo5HbUvwlC0Cz9ipP6FbhuBQdhAcFch8vOmUNbdiHl60vYx5zoX44MSH6Oof+mMFNVwu1/n5O5Qao4SM7aNrV4Arj8eu7/Zrz/e9UdZyBKMNcQgRknGBkIwJYhIuNSXiclMCrjYlYIY5DjdIsbhFisEdlmjcY43CA9ZIPGRbgidsEZhlD8ff7IvxnGMRXmRwFuA1Bmc+5jrnY55zHuY75+FV+yt43fEq1h9Zj4buBm0zPKIf/ef3D3Usvoz1HWXO3Mbty8Ib9Z9rz/kf47ka+lNJFMaLybhITMJEUyKmmBIw1RyPn5vj8AspBjOlaDbfudcaid9bI/GILQJP2cPxjH0xnmWd7kK8XLFAyRzKGBnMG47X8E/7S8ityUJ16w9fuDM9zSVf4kf4S+ZACAlRl1Wu7Bp8/v7hONrdggmmNATzsbhITMQkUwKuMMVjmpleRcTiJikGt7JbKwr3WSPxB1sEHrOF42n7YvzVvgjPORbiJccC/LNiPl6vmIe5znmYW/EG/mF7AXFVUTB8V6Y95ZDo6uvqPtBR+yP+qdc9vnzj2tKu4xtdLtfg70h+IN7trEGAPREXOdMwuTINV1WmYsbeZNywNwm37EvEr6vicW9VPB7cH4tHq2PwdPVS/O1AFObUROLlmiV4rTYCc2vDsaAuHPNr5yP20FJ80bZHe5ohQW3sd7mKa1prfpq/hbsHgMkul2uOy+Va5XK56L4zu1wuC33fPZxeqNkpBQpR0iQpXrpSipeukeKkay0x0k2WaOk261LpbmuU9IBtifSwI0J60hEu/dmxWHq2YqH0QsUC6RXnfOl153zp1Yp/SanVKdLhjoND6qdz9/f3S/39/V8obZpDbdS2eyRGYiRGYiRGYiRG4v/j/wA7uND5glG+pQAAAABJRU5ErkJggg==',
+      
       
       'qodercn': 'data:image/png;base64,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',
       'qoder': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAALHElEQVR42s1aeVAUVxr/9UzDIIgiiAJRES2PmPVkS7xK47lE0cQDFSOeqFHX+1YuNcao8YhCFA9Y0agQdePtajR/JOLqllsBXY3xBjciiIugMMAcy/eYbrub7pnBmNr9qrqmXx/vfb/vfXcPjyrSAbBAQlarFWaz2Ven033EcVw/q9XaHkAAAA/hvvRZYSycC2OLxcLOhV/hnOM4eHh4QKfT4dWrVygoKGDXdDpdqcViyTOZTDcLCwt/SE9PP7Nx48bntvdFHjmg2AoU80rmbQv7AIjW6/WTAXiyFzhOxrTieVVy9LzJZIJer2dAiAiExWLx0Ol0QQaDIaihn9+gYUOHxvr7+V1KSzt0NDMz81apsewOm8fGF6/CfG8AewE0doZRLWBa7wrPcwDtsHhPAYLtTHlZGZ4+feo+bPjw/iPCwzukJCcnfbbm0/8Yyyue2abz5BWLRABIAWB4E0ZrRBwnqhXNTUft2rVlIMqMRnaNdgmA7+iIiGXv/eG98o8jxhw3lpfnCzsglbwq8zXnjRMZUwNN15l9mM0MiJSkINw9PFBaWoq8vDz4+PjA3d1d71vfN25sZKTHnuTkrTS3sAOk86k1ZZ4muHXrJi5euIirV6/gwf0HKCktgaenJ1q1aoVe77+PsLDBcHV1VQVioWsq16UgWrdujcePH8PFxQXPCwpQUVGhH/Lhh1P8AwIOrl37WRFvmzgaQCNn9bikpAT79qViz65duHPnjurzWZmZ+CY9HfFxcZgzZw7GfDwWBoNBnEdQG1IVwSuRTQi7IwXRNCgIv/76b5SVlyMoKAj37t71HjRwYMymLzYcpR3wBTDZWan/7exZLFm8GI8ePXTq+Wf5+YiJjsbOpJ2YN38+Pho6VNDp1zthsai+KwXRsKEfAgL0ePnyJRNCbm7u4LHjxm8hAB8JrtIekXRWxscjMWFbtQVpwgYNGqBt27ao6+XFdPaf164x/RUoJycb8+fNxY4d27FgwUIMHDRIlLZgK8wmFLYiBUFUVlYGs8WMNm3auDYNCupNAPo5Yr68vByfTJuGo0cOy657e3tjbOQ4DB02jDEvBVRcXIzdu3bhq8QEFBYWivd+uX0b06ZOQegHH2D79h0yQzeTYBRGzfO8DIRX3brM5dZydwfv4tKLALS3xzxJe97cuTLmOU6HyMhIxMbHMxBSGxF+yZDnzpuHyHHjkJiQgJTkPSziCpSdnc10mnbW4OoKnV4v2oQgfS2bcON5to5er2/D29IDTdq1cye+3r9PHJNH2fLlVoyOiJBJT+ucAMbExmJyVBS2bN6EA19/TZ6EBTIKVsTkq5IS6HU6GNzcmH04YxO2YFefF3IbNbr988+Ij4sVxzT5nuQUhA0erBnglECEXfH398fn69Zj0uQoTI2KYi6U5iMAwm9xURGpBWrVqqUpUNpZCQiet+c2o6NXyAwxOiZGxry9aK0ERjaxZ/cupO5NZS6xfn1fUSjSNU0VFSgsM8JgcGO6LjV04VcKQhMABabvzp8Xx127dsWs2bNlUnUmEhOdPHECy5ctQ27uE/GZgoJnzFN1Cg6WvWuy/RqNpaioKIeXVz1myJT4SQ1bAKEJYGdSksgkSWn1mjXgeRdV5rUkT4tGr1jBJK98h/R///79COnShZ3TIX1XT+m8yYwXL17Ay8tLdOVKEKoAKNKePn1aHHfv0QPBwX+sUWJHhvrJtKk49u231e6FjxyFRYsW4Z1GjRjjxAwxR+kCHUajkRk580QmExtL7ULwUJo7cPlyBkpLSsTxqFGjRXVwRv/pd/GiharME4WEdEaTwEBZ8UO7TAcBoLgTGxtT5XatVan2tsRE6Gw8kHDo0ASQlZklG/ft17dGdUBKcjL2pabKvJdZFmW5agKRVnHkLlu3fhfrPl8r3o8YMwZdu3VjyZ90VVUA9+/dE8/reXuzPMRZevjgAeJiY2S6unLVKmYLImBOnlYrgdB1Ynj9unUQqsiMjEvo1r07i9ScIwBFxUWydEFLfdRiQFxsLLMhgRYvWYLBQ4YwAJJ6ttqcwlzCQblVYNNAJhCiu3fvqvHB8erpw2umdDXQ/aysTJw6dVK816lTMObNX4Cc7GxFfuNSzdWqAfH38xcBPH/+nBm8QmBW3tnCxZ4RC4uS7ktzmZWrVzH9f/LkiWzhet71VCs3JSg9/zrIkUtVBjW7caCmRGnuqZOvpR8cHIxu3bqz859++kn2bIsWLR16tepSgtoOOAfAmcVu3LiB/Px8cTwifKS44NmzZ8TrpNtUVWlJvaZ8vLUdyJRImRbq2bNnVf7/yy/IuJQh3uvTpy/z9WophzOq6hQA7g0AZEsM1c3NjQUqoi82rIfZbBJbKeQetTLW6uecXc+lCcDV4CpJK0qrOgcOtrik5HWxQmGfjosXLuDI4cMSr9SJpSVKxrXzKavDXVAFEBDwjnhOGeTLV6/EYkLTU0lcL4HNycnBzBnTZUzFxsUzr6Q0RC31kQZ6zpbsObUDbdu1lRXz58+dY3WvIy8heiSjEaPCR1DnQLxGFVyvXr1Upa8VFJ0hVQB9+/ZjpSMlVUSbNm1kXQTq6zhDlITdvn1bHL/7bhusW79BUx2U9iDuyJsaMaUPw4ePwMGDB9j4elYWFi5YgE2bN4sexFmilPnAoUNiAWLPu1TbAc6xY9F0o0uXL2dpQVFRVV60L3Uva4ms+nQ1QkK6OMV8ULNmOHzkKPP7zrTjHdUZNYoDgYGB2LotAVGTJ4nl3JUrf0fogAH4U2golq+IRrt27TQXGjhwELYlJMDbx0eTCXuNX2c74XYDGbUBK0wVmDNrtugmWWQ9c4YZNqnZ4qVL0bx5c1aEC0QFyO7kZLvdBXvda2eisfC+w0gcHj4S7dt3YDk+MS520cxmpKen4dixb1njtk4dT1lJ+jQ3lzVlHTHiqAWvdU04JwCUvNt18i1btsTBQ2msU7F65Sr8+OMP4qKUxFHXTdnNO3fuHKZOm1ZjqdaQTASAeh0tnHm6c+cQHDtxAhcvXsDaNWtw7do1zWepCTxq9GjUrVvX4bzUe7px4zpatWqNOnXqaIBR9UP5BCDLWQBCO6Rfv/7o3bsPThw/js/WfMoSNiU9evQIEyeMx969qfC0MaXWdz196hQr4KmMJfc9fsJEtnN+fn5iHKqKxJzabl0nABcqT4bXdO8oJSAjp07doYMHWP2arai8KBfq2iUEs2bPQf8BA+Dr64vS0hLc/NdNfP/9RSaA+/fvi89T1bV500bW0aaG1z+uXhXv+fsHVLMBq9X6HQH4a6Xj2GCvR2rXjfE8a7EPGz4Cf0lJwZbNm5GX91S8T5+HlixexA4KgmT8Ws1baXF0OSND0UsaWe0xAIcJQK7ts+qM31IPuLu7Y8bMmRgbGYntXyWylroQBKXNLlUhuLhgyJAhrNX48GH1Lz8zZv4ZoaGhSjeclpSU9Ii3bcXKSlugbM0Pv5HICJcsXYaoKVOw9cut2L8vVfy6olTBFi1bIiwsDOPGT0CTJk1YwCS1Sks7xIr5oKBmmDhpElM/hVst4Dguevr06WJRn1dZk0yqTNmPv60qzcenPusHLV22jHmrWzdvsj6nm5sBTZoEomPHjmjUuLG8QOd5lvXSYac6ow4Z+eccMRLbduGM7UbS2yw1KRr36NGDHW8ScVWYn1OZ8R+RBjKpVSfbbII+eDfA/xcV2AR8RNlWEf/sYQNBbekOlUOyi7EkxP8x4+Rt0mzfsnMUO6MT/uwhA0HR2Wq1Tq28voo6JAD62z4G0mcVl9+ZYUp9qT9z3RajvqGWq4pKMZ7/CwW2lP0RDcI/AAAAAElFTkSuQmCC',
@@ -11101,9 +13354,12 @@ function compareVersions(a, b) {
     const CHANNEL_PROVIDERS = [
       { id: 'codearts', name: 'CodeArts', org: '华为云', accent: '#C7000B', note: 'DeepSeek · GLM · openPangu，每日免费额度', login: 'browser' },
       
+      
       { id: 'buddy', name: 'WorkBuddy 国内版', org: '腾讯 · copilot.tencent.com', accent: '#0A7AFF', note: 'CodeBuddy 同一端点：DeepSeek · Kimi · GLM 免费线，每日积分', login: 'browser' },
       
+      
       { id: 'workbuddy', name: 'WorkBuddy 国际版', org: '腾讯 · workbuddy.ai', accent: '#0B63CE', note: '国际版端点：独立账号与积分体系', login: 'browser' },
+      
       
       { id: 'lobsterai', name: 'LobsterAI', org: '有道', accent: '#FF6A00', note: '龙虾 · 每日签到积分', login: 'browser' },
       { id: 'qoder', name: 'Qoder', org: '阿里系', accent: '#615CED', note: '每日 100 Credits，加密推理端点', login: 'browser' },
@@ -11140,9 +13396,12 @@ function compareVersions(a, b) {
     const CHANNEL_CREDITS = {
       codearts: { claim: true },
       
+      
       buddy: { claim: true, status: true },
       
+      
       workbuddy: {},
+      
       
       lobsterai: { claim: true },
       qoder: { claim: true },
@@ -11396,8 +13655,89 @@ function compareVersions(a, b) {
           failure === 'read' ? t('chan.model.maxContextReadFailed') : t('chan.model.maxContextWriteFailed')) : null)
     }
 
+    function useTraeAgentSwitch(rpc, disabled, suffix) {
+      const [preference, setPreference] = useState(null)
+      const [saving, setSaving] = useState(false)
+      const [failure, setFailure] = useState('')
+      const current = useRef(null)
+      const accept = value => {
+        if (typeof value?.on !== 'boolean' || typeof value.overriddenByEnv !== 'boolean') throw new Error('bad-answer')
+        setPreference(value)
+      }
+
+      useEffect(() => {
+        const owner = { rpc, pending: false }
+        current.current = owner
+        setPreference(null); setSaving(false); setFailure('')
+        if (rpc) {
+          void rpc(`model.get${suffix}`, { provider: 'trae' }).then(value => {
+            if (current.current === owner) accept(value)
+          }).catch(() => {
+            if (current.current === owner) setFailure('read')
+          })
+        }
+        return () => { current.current = null }
+      }, [rpc, suffix])
+
+      const unavailable = disabled || !rpc || current.current?.rpc !== rpc || !preference || preference.overriddenByEnv
+      const toggle = async () => {
+        const owner = current.current
+        if (unavailable || owner?.rpc !== rpc || owner.pending) return
+        const next = !preference.on
+        owner.pending = true
+        setPreference({ ...preference, on: next }); setSaving(true); setFailure('')
+        try {
+          const value = await rpc(`model.set${suffix}`, { provider: 'trae', on: next })
+          if (current.current === owner) accept(value)
+        } catch {
+          if (current.current === owner) { setPreference(preference); setFailure('write') }
+        } finally {
+          owner.pending = false
+          if (current.current === owner) setSaving(false)
+        }
+      }
+      return { preference, saving, failure, unavailable, toggle }
+    }
+
+    function TraeAgentSwitchView({ state, label, notes, locked = false, envText, readFailed, writeFailed }) {
+      const { preference, saving, failure, unavailable, toggle } = state
+      return h('div', { className: locked ? 'ofm_switchlocked' : undefined },
+        h(Switch, { checked: preference?.on === true, disabled: unavailable || saving, label, onChange: toggle }),
+        notes.map((note, index) => h('p', { key: index, className: 'ofm_note' }, note)),
+        preference?.overriddenByEnv ? h('p', { className: 'ofm_note' }, envText) : null,
+        failure ? h('p', { className: 'ofm_note', role: 'alert' },
+          failure === 'read' ? readFailed : writeFailed) : null)
+    }
+
+    /** TRAE 的三个实验通道开关。增量发送只作用于 Agent v3，所以由同一个组件持有三者的状态。 */
+    function TraeAgentControls({ rpc, t, disabled }) {
+      const v3 = useTraeAgentSwitch(rpc, disabled, 'AgentV3')
+      const v5 = useTraeAgentSwitch(rpc, disabled, 'AgentV5')
+      // v3 尚未读到、读取失败或正在保存时都按未开启处理，确认保存成功后才放开。
+      const locked = v3.preference?.on !== true || v3.saving
+      const incremental = useTraeAgentSwitch(rpc, disabled || locked, 'AgentIncremental')
+      return h(Fragment, null,
+        h(TraeAgentSwitchView, {
+          state: v3, label: t('chan.model.agentV3'), notes: [t('chan.model.agentV3Hint')], envText: t('chan.model.agentV3Env'),
+          readFailed: t('chan.model.agentV3ReadFailed'), writeFailed: t('chan.model.agentV3WriteFailed'),
+        }),
+        h(TraeAgentSwitchView, {
+          state: v5, label: t('chan.model.agentV5'), notes: [t('chan.model.agentV5Hint')], envText: t('chan.model.agentV5Env'),
+          readFailed: t('chan.model.agentV5ReadFailed'), writeFailed: t('chan.model.agentV5WriteFailed'),
+        }),
+        h(TraeAgentSwitchView, {
+          state: incremental, locked, label: t('chan.model.agentIncremental'),
+          notes: [
+            t('chan.model.agentIncrementalHint'), t('chan.model.agentIncrementalScope'),
+            ...v3.preference?.on === false ? [t('chan.model.agentIncrementalNeedsV3')] : [],
+          ],
+          envText: t('chan.model.agentIncrementalEnv'),
+          readFailed: t('chan.model.agentIncrementalReadFailed'), writeFailed: t('chan.model.agentIncrementalWriteFailed'),
+        }))
+    }
+
     function ChannelCard(props) {
-      const { channel, status, rpc, t, onError, onChanged, compact = false, pending = false } = props
+      const { channel, status, rpc, t, onError, onChanged, compact = false, pending = false, selectable = false, selected = false, onSelect, hidden = false, onHide } = props
       const display = channelDisplay(channel, t)
       const [open, setOpen] = useState(null)
       const [accounts, setAccounts] = useState(undefined)
@@ -11959,6 +14299,7 @@ function compareVersions(a, b) {
         style: { '--chan-accent': channel.accent },
       },
         h('div', { className: 'ofm_chanhead' },
+          selectable ? h('input', { type: 'checkbox', className: 'ofm_chansel', checked: selected, 'aria-label': t('chan.select'), onChange: () => onSelect?.(channel.id) }) : null,
           h('span', { className: 'ofm_chanlogo', 'aria-hidden': 'true' },
             CHANNEL_ICONS[channel.id] !== undefined
               ? h('img', { src: CHANNEL_ICONS[channel.id], alt: '' })
@@ -11979,7 +14320,8 @@ function compareVersions(a, b) {
             label: t('chan.providerSwitch'),
             disabled: busy !== '' || !rpc || status === undefined,
             onChange: () => void toggleProvider(),
-          })),
+          }),
+          onHide ? h('button', { type: 'button', className: 'ofm_btn ghost ofm_chanhide', onClick: () => onHide(channel.id) }, hidden ? t('chan.unhide') : t('chan.hide')) : null),
         h('p', { className: 'ofm_note' }, display.note),
         snapshotDate ? h('p', { className: 'ofm_note', 'data-model-catalog': 'static-snapshot' },
           t('chan.model.snapshot').replace('{date}', snapshotDate)) : null,
@@ -12024,6 +14366,10 @@ function compareVersions(a, b) {
           className: compact ? 'ofm_directorydetail' : undefined, id: `ofm-channel-${channel.id}`,
         },
         h('div', { className: 'ofm_chanacts' },
+          onHide ? h('button', {
+            type: 'button', className: 'ofm_btn ghost', disabled: busy !== '',
+            onClick: () => onHide(channel.id),
+          }, hidden ? t('chan.unhide') : t('chan.hide')) : null,
           channel.id === 'zcode' ? h('div', { className: 'ofm_seg', role: 'group', 'aria-label': t('chan.zcode.provider') },
             h('button', {
               type: 'button', disabled: busy !== '' || !rpc,
@@ -12159,6 +14505,7 @@ function compareVersions(a, b) {
               }))) : null,
         open === 'models' ? h('div', { className: 'ofm_chanfold' },
           channel.id === 'trae' ? h(TraeMaxContextControl, { rpc, t, disabled: busy !== '' }) : null,
+          channel.id === 'trae' ? h(TraeAgentControls, { rpc, t, disabled: busy !== '' }) : null,
           snapshotDate && !canRefresh ? h('p', { className: 'ofm_note', role: 'status' }, t('chan.model.refreshUnavailable'))
             : liveCatalog ? h('p', { className: 'ofm_note', role: 'status', 'data-model-catalog': cachedCatalog ? 'cached' : 'live' },
               cachedCatalog ? t('chan.model.cachedNote') : t('chan.model.liveNote'))
@@ -12475,10 +14822,81 @@ function compareVersions(a, b) {
     }
 
     function ChannelsPage(props) {
-      const { t, ctx, summary } = props
+      const { t, ctx, summary, goStudio, stats } = props
       const { available, rpc } = useChannelRpc(ctx)
       const [query, setQuery] = useState('')
       const [filter, setFilter] = useState('')
+      const [source, setSource] = useState('classic')
+      const [nativeKind, setNativeKind] = useState('account')
+      const [preferences, setPreferences] = useState({ order: [], hidden: [] })
+      const [managing, setManaging] = useState(false)
+      const [selectedKeys, setSelectedKeys] = useState([])
+      const [showHidden, setShowHidden] = useState(false)
+      const [prefsBusy, setPrefsBusy] = useState(false)
+      const prefKey = (kind, id) => `${kind}:${id}`
+      useEffect(() => {
+        let live = true
+        api('/channels/preferences').then(value => {
+          if (live && value?.preferences) setPreferences(value.preferences)
+        }).catch(() => {})
+        return () => { live = false }
+      }, [])
+      const savePreferences = async next => {
+        const previous = preferences
+        setPreferences(next); setPrefsBusy(true)
+        try {
+          const value = await post('/channels/preferences', next, 20000)
+          if (value?.preferences) setPreferences(value.preferences)
+        } catch (error) {
+          setPreferences(previous)
+          setPrefsBusy(false)
+          showToast({ title: t('chan.error').replace('{reason}', String(error?.message ?? error)).slice(0, 120), tone: 'warn' })
+          return
+        }
+        finally { setPrefsBusy(false) }
+      }
+      const usageByKey = useMemo(() => {
+        const catalog = new Map((summary?.catalog ?? []).map(row => [row.id, row]))
+        const map = new Map()
+        for (const row of stats?.models ?? []) {
+          const entry = catalog.get(row.id)
+          const key = entry?.packageId && entry?.providerId
+            ? prefKey('native', `${entry.packageId}/${entry.providerId}`)
+            : entry?.channel ? prefKey('classic', entry.channel) : ''
+          if (key) map.set(key, (map.get(key) ?? 0) + (Number(row.calls) || 0))
+        }
+        return map
+      }, [summary?.catalog, stats?.models])
+      const orderIndex = useMemo(() => new Map(preferences.order.map((key, index) => [key, index])), [preferences.order])
+      const hiddenSet = useMemo(() => new Set(preferences.hidden), [preferences.hidden])
+      const compareChannels = (kind, left, right, leftConnected, rightConnected) => {
+        const leftKey = prefKey(kind, left.id), rightKey = prefKey(kind, right.id)
+        const leftOrder = orderIndex.get(leftKey), rightOrder = orderIndex.get(rightKey)
+        if (leftOrder !== undefined || rightOrder !== undefined) return (leftOrder ?? Number.MAX_SAFE_INTEGER) - (rightOrder ?? Number.MAX_SAFE_INTEGER)
+        const leftUse = usageByKey.get(leftKey) ?? 0, rightUse = usageByKey.get(rightKey) ?? 0
+        if (leftUse !== rightUse) return rightUse - leftUse
+        if (leftConnected !== rightConnected) return rightConnected ? 1 : -1
+        return (left.name ?? '').localeCompare(right.name ?? '')
+      }
+      const toggleSelected = key => setSelectedKeys(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])
+      const applyOrder = (kind, currentRows, move) => {
+        const keys = currentRows.map(row => prefKey(kind, row.id))
+        const chosen = keys.filter(key => selectedKeys.includes(key))
+        if (!chosen.length) return
+        const rest = keys.filter(key => !selectedKeys.includes(key))
+        let nextKeys
+        if (move === 'top') nextKeys = [...chosen, ...rest]
+        else {
+          const first = keys.indexOf(chosen[0]), last = keys.lastIndexOf(chosen[chosen.length - 1])
+          const target = move === 'up'
+            ? Math.max(0, keys.slice(0, first).filter(key => !selectedKeys.includes(key)).length - 1)
+            : Math.min(rest.length, keys.slice(0, last + 1).filter(key => !selectedKeys.includes(key)).length + 1)
+          nextKeys = [...rest.slice(0, target), ...chosen, ...rest.slice(target)]
+        }
+        const sourceKeys = new Set(keys)
+        const other = preferences.order.filter(key => !sourceKeys.has(key))
+        void savePreferences({ ...preferences, order: [...other, ...nextKeys] })
+      }
       // The pack runs a daily auto check-in engine across the credit channels;
       // this page is where it is switched and watched (usage.autoCheckin).
       const [auto, setAuto] = useState(undefined)
@@ -12561,11 +14979,23 @@ function compareVersions(a, b) {
       const connected = CHANNEL_PROVIDERS.filter(row => stateOf(row) === 'connected').length
       const needle = query.trim().toLowerCase()
       const rows = CHANNEL_PROVIDERS.filter(channel => {
+        if (!showHidden && !managing && hiddenSet.has(prefKey('classic', channel.id))) return false
         const display = channelDisplay(channel, t)
         return (filter === '' || (statuses !== undefined || !available) && stateOf(channel) === filter)
           && (needle === '' || `${channel.id} ${channel.name} ${channel.org} ${display.name} ${display.org}`.toLowerCase().includes(needle))
       })
-        .sort((left, right) => Number(stateOf(right) === 'connected') - Number(stateOf(left) === 'connected'))
+        .sort((left, right) => compareChannels('classic', left, right, stateOf(left) === 'connected', stateOf(right) === 'connected'))
+      const nativeChannels = summary?.nativeChannels ?? []
+      const nativeAccountChannels = nativeChannels.filter(channel => channel.kind !== 'tool')
+      const nativeRows = nativeChannels.filter(channel => {
+        if (!showHidden && !managing && hiddenSet.has(prefKey('native', channel.id))) return false
+        if (nativeKind === 'account' && channel.kind === 'tool') return false
+        if (nativeKind === 'tool' && channel.kind !== 'tool') return false
+        const connected = channel.state !== 'disabled' && channel.accounts.enabled > 0
+        return (filter === '' || (filter === 'connected' ? connected : filter === 'closed' ? false : !connected))
+          && (needle === '' || `${channel.name} ${channel.providerId} ${channel.packageId}`.toLowerCase().includes(needle))
+      }).sort((left, right) => compareChannels('native', left, right, left.accounts.enabled > 0, right.accounts.enabled > 0))
+      const nativeConnected = nativeAccountChannels.filter(channel => channel.state !== 'disabled' && channel.accounts.enabled > 0).length
       const failed = !ready && pack.state === 'failed'
 
       return h('div', { className: 'ofm_page' },
@@ -12578,47 +15008,110 @@ function compareVersions(a, b) {
             h(EffectBadge, { t, kind: 'live' }),
               h(Pill, { strong: true, tone: ready ? 'ok' : failed ? 'err' : 'warn' },
                 ready ? `${connected}/${CHANNEL_PROVIDERS.length} ${t('chan.state.on')}` : t('chan.state.off')),
+              h(Pill, null, `${t('chan.sourceNative')} ${nativeConnected}/${nativeAccountChannels.length}`),
               h(Pill, null, `${t('chan.meta.accounts')} ${statuses === undefined ? '—' : CHANNEL_PROVIDERS.reduce((sum, row) => sum + (statuses[row.id]?.accounts?.enabled ?? 0), 0)}`))),
-          auto == null ? null : h('div', { className: 'ofm_row' },
+          source === 'classic' && auto != null ? h('div', { className: 'ofm_row' },
             h(Switch, { checked: auto.enabled === true, label: t('chan.auto.title'), onChange: () => void toggleAuto() }),
             h(Pill, { tone: auto.running === true ? 'warn' : auto.ranToday === true ? 'ok' : '' },
               auto.running === true ? t('chan.auto.running') : auto.ranToday === true ? t('chan.auto.ran') : t('chan.auto.off')),
-            typeof auto.lastResult === 'string' && auto.lastResult !== '' ? h('span', { className: 'ofm_note', title: auto.lastResult }, t('chan.auto.last').replace('{result}', auto.lastResult.length > 60 ? `${auto.lastResult.slice(0, 60)}…` : auto.lastResult)) : null),
-          h(RateLimitSpreadControls, { t, rpc, enabled: available && ready }),
-          h(SubagentAllowlistTools, { t, rpc, enabled: available && ready }),
-          h(ChannelBackupTools, { t, rpc, enabled: available && ready, onChanged })),
-        failed ? h('div', { className: 'ofm_callout ofm_error' },
-          h('div', null, t('chan.pack.failed').replace('{reason}', pack.error ?? ''), h('div', { className: 'ofm_note' }, t('chan.pack.hint')))) : null,
-        !available ? h('div', { className: 'ofm_callout' }, h('div', null, t('chan.rpc.unavailable'))) : null,
-        h('div', { className: 'ofm_directorytools' },
-          h('label', null, t('chan.search'),
-            h('input', {
-              className: 'ofm_input', type: 'search', value: query, placeholder: t('chan.search'),
-              onChange: event => setQuery(event.target.value),
-            })),
-          h('label', null, t('chan.filterStatus'),
-            h('select', { className: 'ofm_input', 'aria-label': t('chan.filterStatus'), value: filter, onChange: event => setFilter(event.target.value) },
-              h('option', { value: '' }, t('chan.filterAll')),
-              h('option', { value: 'connected' }, t('chan.state.on')),
-              h('option', { value: 'disconnected' }, t('chan.state.off')),
-              h('option', { value: 'closed' }, t('chan.state.closed'))))),
-        h('div', { className: 'ofm_directorycount', role: 'status' },
-          t('chan.showing').replace('{shown}', String(rows.length)).replace('{total}', String(CHANNEL_PROVIDERS.length))),
-        rows.length === 0 ? h('p', { className: 'ofm_note' }, t('chan.filterEmpty')) : null,
-        h('div', { className: 'ofm_directory' }, rows.map(channel => h(ChannelCard, {
-          key: channel.id,
-          channel,
-          status: available ? statuses?.[channel.id] : undefined,
-          rpc: available && ready ? rpc : null,
-          compact: true,
-          pending: available && statuses === undefined && !failed && error === '',
-          t,
-          onError,
-          onChanged,
-        }))),
-        error !== '' && !failed ? h('div', { className: 'ofm_callout ofm_error', role: 'alert' },
-          h('span', null, t('chan.error').replace('{reason}', error)),
-          h('button', { type: 'button', className: 'ofm_btn ghost', onClick: () => void loadStatus() }, t('retry'))) : null)
+            typeof auto.lastResult === 'string' && auto.lastResult !== '' ? h('span', { className: 'ofm_note', title: auto.lastResult }, t('chan.auto.last').replace('{result}', auto.lastResult.length > 60 ? `${auto.lastResult.slice(0, 60)}…` : auto.lastResult)) : null) : null,
+          source === 'classic' ? h(RateLimitSpreadControls, { t, rpc, enabled: available && ready }) : null,
+          source === 'classic' ? h(SubagentAllowlistTools, { t, rpc, enabled: available && ready }) : null,
+          source === 'classic' ? h(ChannelBackupTools, { t, rpc, enabled: available && ready, onChanged }) : null),
+        h('div', { className: 'ofm_seg', role: 'tablist', 'aria-label': t('chan.title') },
+          [['classic', t('chan.sourceClassic'), CHANNEL_PROVIDERS.length], ['native', t('chan.sourceNative'), nativeAccountChannels.length]].map(([id, label, total]) =>
+            h('button', { key: id, role: 'tab', type: 'button', 'aria-selected': source === id, 'data-on': source === id ? 'true' : 'false', onClick: () => { setSource(id); setFilter(''); setSelectedKeys([]) } },
+              label, h('span', { className: 'ofm_note' }, ` ${total}`)))),
+        h('div', { className: 'ofm_row ofm_chanmanage', 'data-busy': prefsBusy ? 'true' : undefined },
+          h('button', { type: 'button', className: 'ofm_btn ghost', onClick: () => { setManaging(value => !value); setSelectedKeys([]) } },
+            managing ? t('chan.manageDone') : t('chan.manageOrder')),
+          h('label', { className: 'ofm_note' },
+            h('input', { type: 'checkbox', checked: showHidden, onChange: event => setShowHidden(event.target.checked) }),
+            ` ${t('chan.showHidden')}${preferences.hidden.length ? ` (${preferences.hidden.length})` : ''}`),
+          managing && selectedKeys.length ? [
+            h('span', { className: 'ofm_note', key: 'count' }, t('chan.selectedCount').replace('{n}', String(selectedKeys.length))),
+            h('button', { key: 'top', type: 'button', className: 'ofm_btn ghost', onClick: () => applyOrder(source, source === 'native' ? nativeRows : rows, 'top') }, t('chan.moveTop')),
+            h('button', { key: 'up', type: 'button', className: 'ofm_btn ghost', onClick: () => applyOrder(source, source === 'native' ? nativeRows : rows, 'up') }, t('chan.moveUp')),
+            h('button', { key: 'down', type: 'button', className: 'ofm_btn ghost', onClick: () => applyOrder(source, source === 'native' ? nativeRows : rows, 'down') }, t('chan.moveDown')),
+            h('button', { key: 'hide', type: 'button', className: 'ofm_btn ghost', onClick: () => void savePreferences({ ...preferences, hidden: [...new Set([...preferences.hidden, ...selectedKeys])] }) }, t('chan.hide')),
+            h('button', { key: 'unhide', type: 'button', className: 'ofm_btn ghost', onClick: () => void savePreferences({ ...preferences, hidden: preferences.hidden.filter(key => !selectedKeys.includes(key)) }) }, t('chan.unhide')),
+            h('button', { key: 'clear', type: 'button', className: 'ofm_btn ghost', onClick: () => setSelectedKeys([]) }, t('chan.clearSelection')),
+          ] : null),
+        source === 'native'
+          ? [
+              h('div', { className: 'ofm_directorytools' },
+                h('label', null, t('chan.search'),
+                  h('input', { className: 'ofm_input', type: 'search', value: query, placeholder: t('chan.search'), onChange: event => setQuery(event.target.value) })),
+                h('label', null, t('chan.filterStatus'),
+                  h('select', { className: 'ofm_input', 'aria-label': t('chan.filterStatus'), value: filter, onChange: event => setFilter(event.target.value) },
+                    h('option', { value: '' }, t('chan.filterAll')),
+                    h('option', { value: 'connected' }, t('chan.state.on')),
+                    h('option', { value: 'disconnected' }, t('chan.state.off')))),
+                h('label', null, t('chan.filterKind'),
+                  h('select', { className: 'ofm_input', 'aria-label': t('chan.filterKind'), value: nativeKind, onChange: event => setNativeKind(event.target.value) },
+                    h('option', { value: 'account' }, t('chan.kindAccount')),
+                    h('option', { value: 'tool' }, t('chan.kindTool')),
+                    h('option', { value: 'all' }, t('chan.kindAll'))))),
+              h('div', { className: 'ofm_directorycount', role: 'status' }, t('chan.sourceHint')),
+              nativeRows.length === 0 ? h('p', { className: 'ofm_note' }, t('chan.filterEmpty')) : null,
+              h('div', { className: 'ofm_directory' }, nativeRows.map(channel => h('div', { className: 'ofm_card ofm_channel', key: channel.id, 'data-native-channel': channel.id, 'data-hidden': hiddenSet.has(prefKey('native', channel.id)) ? 'true' : undefined },
+                h('div', { className: 'ofm_channelhead' },
+                  managing ? h('input', { type: 'checkbox', className: 'ofm_chansel', checked: selectedKeys.includes(prefKey('native', channel.id)), 'aria-label': t('chan.select'), onChange: () => toggleSelected(prefKey('native', channel.id)) }) : null,
+                  h('strong', null, channel.name),
+                  h(Pill, { tone: channel.state === 'ready' ? 'ok' : channel.state === 'disabled' ? 'err' : 'warn' },
+                    channel.state === 'ready' ? t('chan.state.on') : channel.state === 'disabled' ? t('chan.state.closed') : t('chan.state.off'))),
+                h('div', { className: 'ofm_row' },
+                  h('span', { className: 'ofm_note' }, `${channel.packageId} / ${channel.providerId}`),
+                  h('span', { className: 'ofm_note' }, t('chan.nativeAccounts').replace('{n}', String(channel.accounts.total))),
+                  h('span', { className: 'ofm_note' }, t('chan.nativeAuth').replace('{n}', String(channel.auth.methods)))),
+                h('div', { className: 'ofm_row' },
+                  h('button', { type: 'button', className: 'ofm_btn', onClick: () => goStudio?.('native') }, t('chan.manageNative')),
+                  h('button', { type: 'button', className: 'ofm_btn ghost', onClick: () => {
+                    const key = prefKey('native', channel.id)
+                    const hidden = hiddenSet.has(key)
+                    void savePreferences({ ...preferences, hidden: hidden ? preferences.hidden.filter(value => value !== key) : [...preferences.hidden, key] })
+                  } }, hiddenSet.has(prefKey('native', channel.id)) ? t('chan.unhide') : t('chan.hide'))))))
+            ]
+          : [
+              failed ? h('div', { className: 'ofm_callout ofm_error' },
+                h('div', null, t('chan.pack.failed').replace('{reason}', pack.error ?? ''), h('div', { className: 'ofm_note' }, t('chan.pack.hint')))) : null,
+              !available ? h('div', { className: 'ofm_callout' }, h('div', null, t('chan.rpc.unavailable'))) : null,
+              h('div', { className: 'ofm_directorytools' },
+                h('label', null, t('chan.search'),
+                  h('input', { className: 'ofm_input', type: 'search', value: query, placeholder: t('chan.search'), onChange: event => setQuery(event.target.value) })),
+                h('label', null, t('chan.filterStatus'),
+                  h('select', { className: 'ofm_input', 'aria-label': t('chan.filterStatus'), value: filter, onChange: event => setFilter(event.target.value) },
+                    h('option', { value: '' }, t('chan.filterAll')),
+                    h('option', { value: 'connected' }, t('chan.state.on')),
+                    h('option', { value: 'disconnected' }, t('chan.state.off')),
+                    h('option', { value: 'closed' }, t('chan.state.closed'))))),
+              h('div', { className: 'ofm_directorycount', role: 'status' },
+                t('chan.showing').replace('{shown}', String(rows.length)).replace('{total}', String(CHANNEL_PROVIDERS.length))),
+              rows.length === 0 ? h('p', { className: 'ofm_note' }, t('chan.filterEmpty')) : null,
+              h('div', { className: 'ofm_directory' }, rows.map(channel => h(ChannelCard, {
+                key: channel.id,
+                channel,
+                status: available ? statuses?.[channel.id] : undefined,
+                rpc: available && ready ? rpc : null,
+                compact: true,
+                pending: available && statuses === undefined && !failed && error === '',
+                t,
+                onError,
+                onChanged,
+                selectable: managing,
+                selected: selectedKeys.includes(prefKey('classic', channel.id)),
+                onSelect: () => toggleSelected(prefKey('classic', channel.id)),
+                hidden: hiddenSet.has(prefKey('classic', channel.id)),
+                onHide: id => {
+                  const key = prefKey('classic', id)
+                  const hidden = hiddenSet.has(key)
+                  void savePreferences({ ...preferences, hidden: hidden ? preferences.hidden.filter(value => value !== key) : [...preferences.hidden, key] })
+                },
+              }))),
+              error !== '' && !failed ? h('div', { className: 'ofm_callout ofm_error', role: 'alert' },
+                h('span', null, t('chan.error').replace('{reason}', error)),
+                h('button', { type: 'button', className: 'ofm_btn ghost', onClick: () => void loadStatus() }, t('retry'))) : null
+            ])
     }
 
     // ── 数据看板 / 运行日志 / 网关设置 ────────────────────────────────────────
@@ -12627,6 +15120,605 @@ function compareVersions(a, b) {
     // pages are its reading surface, modelled on the standalone gateway
     // consoles users already know: KPI cards, an account pivot, a model
     // performance table, a paginated request log and the gateway's switches.
+    // ── 额度中心 ──────────────────────────────────────────────────────────────
+    // 插件端与独立端读取同一份 /quota DTO。官方额度、历史采样和本地账本
+    // 分开标注；查询失败保留上次有效值，不把未知画成 0。
+    const QUOTA_SOURCE_LABEL = source => source === 'official' ? '官方额度'
+      : source === 'local-ledger' ? '本地用量' : source === 'estimated' ? '估算' : '未知'
+    const QUOTA_STATE_LABEL = state => state === 'ready' ? '正常' : state === 'error' ? '异常'
+      : state === 'disabled' ? '停用' : state === 'expired' ? '已过期' : '未知'
+    const quotaTime = value => value ? new Date(value).toLocaleString() : '—'
+    const quotaNumber = value => Number.isFinite(value) ? new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value) : '—'
+    const quotaPercent = value => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null
+
+    function QuotaRing({ value, label }) {
+      const pct = quotaPercent(value)
+      return h('div', { className: 'ofm_quota_ring', style: { '--quota-pct': pct === null ? '0%' : `${pct}%` }, 'aria-label': `${label} ${pct === null ? '未知' : `${Math.round(pct)}%`}` },
+        h('span', null, h('strong', null, pct === null ? '—' : `${Math.round(pct)}%`), h('small', null, label)))
+    }
+
+    function QuotaMeter({ window, ring }) {
+      const pct = quotaPercent(window.remainingPercent)
+      return h('div', { className: 'ofm_quota_window' },
+        h('div', { className: 'ofm_quota_windowhead' }, h('span', null, window.label ?? window.id), h('span', { className: 'ofm_note' }, window.unit ?? '')),
+        ring ? h(QuotaRing, { value: pct, label: window.label ?? window.id })
+          : h('div', { className: 'ofm_quota_bar' },
+            h('div', { className: 'ofm_quota_track' }, h('span', { style: { width: `${pct ?? 0}%` }, 'data-known': pct !== null })),
+            h('div', { className: 'ofm_quota_barlabels' },
+              h('span', null, pct === null ? '剩余未知' : `剩余 ${Math.round(pct)}%`),
+              h('span', null, window.remaining !== null && window.remaining !== undefined ? quotaNumber(window.remaining) : window.used !== null && window.used !== undefined ? `已用 ${quotaNumber(window.used)}` : '—'))),
+        h('div', { className: 'ofm_quota_windowmeta' },
+          h('span', null, window.resetsAt ? `重置 ${quotaTime(window.resetsAt)}` : '无重置时间'),
+          h('span', null, window.state === 'known' ? '已知' : window.state ?? '未知')))
+    }
+
+    function QuotaAccountTile({ account, ring, selected, onSelect }) {
+      return h('article', { className: `ofm_card ofm_quota_card ${selected ? 'is-selected' : ''}` },
+        h('button', { type: 'button', className: 'ofm_quota_cardbutton', 'aria-pressed': selected, onClick: onSelect },
+          h('div', { className: 'ofm_quota_cardhead' },
+            h('div', null, h('strong', null, account.account?.name ?? account.account?.id), h('span', { className: 'ofm_note' }, account.account?.plan ?? account.account?.id)),
+            h('span', { className: 'ofm_note' }, account.source?.stale ? '数据过期' : QUOTA_SOURCE_LABEL(account.source?.kind))),
+          h('div', { className: 'ofm_quota_state' }, h('span', { className: `ofm_statusdot ${account.account?.state === 'ready' && account.source?.stale !== true ? 'ok' : 'warn'}` }), QUOTA_STATE_LABEL(account.account?.state), h('span', { className: 'ofm_note' }, account.observedAt ? quotaTime(account.observedAt) : '尚未刷新')),
+          h('div', { className: 'ofm_quota_windows' }, account.windows?.length
+            ? account.windows.slice(0, 3).map(window => h(QuotaMeter, { key: window.id, window, ring }))
+            : h('p', { className: 'ofm_note' }, '该账号未返回额度窗口')),
+          account.windows?.length > 3 ? h('p', { className: 'ofm_note' }, `+${account.windows.length - 3} 个额度窗口`) : null,
+          h('div', { className: 'ofm_quota_cardfoot' }, h('span', { className: 'ofm_note' }, account.usage ? `本地 ${quotaNumber(account.usage.calls)} 次 · ${quotaNumber(account.usage.total)} tokens` : '本地用量未知'))))
+    }
+
+    function QuotaProviderCard({ provider, ring, selected, onSelect }) {
+      const worst = provider.accounts.flatMap(account => (account.windows ?? []).map(window => ({ account, window })))
+        .filter(row => typeof row.window.remainingPercent === 'number')
+        .sort((left, right) => left.window.remainingPercent - right.window.remainingPercent)[0]
+      return h('section', { className: 'ofm_card ofm_quota_provider', 'data-quota-provider': provider.key },
+        h('header', { className: 'ofm_quota_providerhead' },
+          h('div', null, h('h3', null, provider.name), h('span', { className: 'ofm_note' }, `${provider.kind === 'native' ? '原生供应商' : provider.kind === 'channel' ? '经典渠道' : '订阅账户'} · ${provider.accounts.length} 个账号`)),
+          h('div', { className: 'ofm_quota_providerbadges' },
+            h('span', { className: 'ofm_note' }, provider.abnormal > 0 ? `${provider.abnormal} 个异常` : '状态正常'),
+            provider.nearExhaustion > 0 ? h('span', { className: 'ofm_note' }, `${provider.nearExhaustion} 个临近耗尽`) : null)),
+        worst ? h('div', { className: 'ofm_quota_worst' }, h('span', null, `最紧张：${worst.account.account?.name ?? worst.account.account?.id} · ${worst.window.label ?? worst.window.id}`), h('strong', null, `${Math.round(worst.window.remainingPercent)}%`)) : null,
+        h('div', { className: 'ofm_quota_accounts' }, provider.accounts.map(account => h(QuotaAccountTile, {
+          key: account.key, account, ring, selected: selected === account.key, onSelect: () => onSelect(account.key),
+        }))))
+    }
+
+    function legacyQuotaRow(provider, row, windowDays) {
+      const accountId = row?.accountId ?? row?.id
+      if (!accountId) return null
+      const balance = row?.balance && typeof row.balance === 'object' ? row.balance : null
+      const windows = (Array.isArray(balance?.packages) ? balance.packages : []).filter(item => item?.active !== false).map((item, index) => ({
+        id: `credits:${item.name ?? index}`, label: item.name ?? '积分', unit: item.unit ?? 'credits',
+        used: Number.isFinite(Number(item.used)) ? Number(item.used) : null,
+        limit: Number.isFinite(Number(item.total)) ? Number(item.total) : null,
+        remaining: Number.isFinite(Number(item.remaining)) ? Number(item.remaining) : null,
+        remainingPercent: Number.isFinite(Number(item.remaining)) && Number(item.total) > 0
+          ? Math.max(0, Math.min(100, Number(item.remaining) / Number(item.total) * 100)) : null,
+        resetsAt: item.deductionEndTime ?? null, state: 'known',
+      }))
+      return {
+        key: `channel:${provider}:${accountId}`,
+        provider: { id: provider, name: provider, kind: 'channel' },
+        account: { id: accountId, name: row.nickname ?? accountId, plan: row?.extra?.accountTier?.label ?? null, state: row.error ? 'error' : 'ready' },
+        source: { kind: balance ? 'official' : 'unknown', label: balance ? '经典渠道官方余额' : '经典渠道未返回额度', fetchedAt: Date.now(), stale: Boolean(row.error), ...(row.error ? { error: { code: 'QUOTA_UNAVAILABLE', message: String(row.error) } } : {}) },
+        windows,
+        credits: balance && Number.isFinite(Number(balance.total)) ? { amount: Number(balance.total), unit: 'credits', source: 'official', ...(windowDays ? { windowDays } : {}) } : null,
+        usage: null, observedAt: balance ? Date.now() : null, lastAttemptAt: Date.now(), history: [],
+      }
+    }
+
+    function QuotaPage({ t, ctx }) {
+      const { available, rpc } = useChannelRpc(ctx)
+      const [data, setData] = useState(undefined)
+      const [error, setError] = useState('')
+      const [refreshing, setRefreshing] = useState(false)
+      const [ring, setRing] = useState(false)
+      const [query, setQuery] = useState('')
+      const [selected, setSelected] = useState(undefined)
+      const [message, setMessage] = useState('')
+      const [thresholds, setThresholds] = useState([50, 20, 10])
+      const [legacy, setLegacy] = useState([])
+      const owner = useRef(0)
+      const load = useCallback(async (force = false) => {
+        const started = ++owner.current
+        try {
+          const value = force ? await post('/quota/refresh', {}, 180000) : await api('/quota', { timeout: 20000 })
+          if (started === owner.current) { setData(value); setThresholds(value?.settings?.thresholds ?? [50, 20, 10]); setError('') }
+          return true
+        } catch (failure) {
+          if (started === owner.current) setError(String(failure?.message ?? failure))
+          return false
+        }
+      }, [])
+      useEffect(() => {
+        void load()
+        const timer = setInterval(() => { if (!document.hidden) void load() }, 30000)
+        return () => { owner.current++; clearInterval(timer) }
+      }, [load])
+      useEffect(() => {
+        if (!available) { setLegacy([]); return }
+        let live = true
+        void Promise.allSettled(CHANNEL_PROVIDERS.map(async provider => {
+          const value = await rpc('credits.balances', { provider }, 25000)
+          const rows = (Array.isArray(value?.accounts) ? value.accounts : []).map(row => legacyQuotaRow(provider, row, value?.windowDays)).filter(Boolean)
+          if (!rows.length) return null
+          return {
+            key: `channel:${provider}`, id: provider, name: provider, kind: 'channel',
+            accounts: rows, healthy: rows.filter(row => row.account.state === 'ready').length,
+            abnormal: rows.filter(row => row.account.state !== 'ready').length,
+            nearExhaustion: rows.filter(row => row.windows.some(window => window.remainingPercent !== null && window.remainingPercent <= 20)).length,
+            upcomingResets: 0, lastObservedAt: Date.now(),
+          }
+        })).then(results => { if (live) setLegacy(results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : [])) })
+        return () => { live = false }
+      }, [available, rpc])
+      const refresh = async () => {
+        if (refreshing) return
+        setRefreshing(true); setMessage(''); setError('')
+        try {
+          const ok = await load(true)
+          setMessage(ok ? '额度已刷新' : '')
+        } finally { setRefreshing(false) }
+      }
+      const setAuto = async minutes => {
+        try {
+          const value = await post('/quota/settings', { autoRefreshMinutes: minutes }, 20000)
+          setData(value); setMessage(minutes > 0 ? `已开启自动刷新：每 ${minutes} 分钟` : '已关闭自动刷新')
+        } catch (failure) { setError(String(failure?.message ?? failure)) }
+      }
+      const toggleThreshold = async value => {
+        const next = thresholds.includes(value) ? thresholds.filter(item => item !== value) : [...thresholds, value].sort((a, b) => b - a)
+        const previous = thresholds
+        setThresholds(next)
+        try { setData(await post('/quota/settings', { thresholds: next }, 20000)); setMessage('额度提醒阈值已保存') }
+        catch (failure) { setThresholds(previous); setError(String(failure?.message ?? failure)) }
+      }
+      const needle = query.trim().toLowerCase()
+      const mergedProviders = new Map()
+      for (const provider of [...(data?.providers ?? []), ...legacy]) {
+        if (!provider?.key) continue
+        const existing = mergedProviders.get(provider.key)
+        if (!existing) {
+          mergedProviders.set(provider.key, { ...provider, accounts: [...(provider.accounts ?? [])] })
+          continue
+        }
+        const accounts = new Map(existing.accounts.map(account => [account.key, account]))
+        for (const account of provider.accounts ?? []) if (!accounts.has(account.key)) accounts.set(account.key, account)
+        existing.accounts = [...accounts.values()]
+      }
+      const providers = [...mergedProviders.values()].map(provider => {
+        const accounts = (provider.accounts ?? []).filter(account => needle === ''
+          || `${provider.name} ${provider.id} ${account.account?.name} ${account.account?.id}`.toLowerCase().includes(needle))
+        return {
+          ...provider,
+          accounts,
+          healthy: accounts.filter(account => account.account?.state === 'ready' && account.source?.stale !== true
+            && !(account.windows ?? []).some(window => window.remainingPercent !== null && window.remainingPercent !== undefined && window.remainingPercent <= 0)).length,
+          abnormal: accounts.filter(account => ['error', 'disabled', 'dead'].includes(account.account?.state) || account.source?.error).length,
+          nearExhaustion: accounts.filter(account => (account.windows ?? []).some(window => window.remainingPercent !== null && window.remainingPercent !== undefined && window.remainingPercent <= 20 && window.remainingPercent > 0)).length,
+          upcomingResets: accounts.reduce((total, account) => total + (account.windows ?? []).filter(window => window.resetsAt
+            && window.resetsAt > Date.now() && window.resetsAt - Date.now() <= 86400000).length, 0),
+        }
+      }).filter(provider => provider.accounts.length > 0)
+      const accountCount = providers.reduce((total, provider) => total + provider.accounts.length, 0)
+      const detail = providers.flatMap(provider => provider.accounts).find(account => account.key === selected)
+      const allAccounts = [...mergedProviders.values()].flatMap(provider => provider.accounts ?? [])
+      const summary = data ? {
+        ...data.summary,
+        providers: mergedProviders.size,
+        accounts: allAccounts.length,
+        healthy: allAccounts.filter(account => account.account?.state === 'ready' && account.source?.stale !== true
+          && !(account.windows ?? []).some(window => window.remainingPercent !== null && window.remainingPercent !== undefined && window.remainingPercent <= 0)).length,
+        abnormal: allAccounts.filter(account => ['error', 'disabled', 'dead'].includes(account.account?.state) || account.source?.error).length,
+        nearExhaustion: allAccounts.filter(account => (account.windows ?? []).some(window => window.remainingPercent !== null && window.remainingPercent !== undefined && window.remainingPercent <= 20 && window.remainingPercent > 0)).length,
+        upcomingResets: allAccounts.reduce((total, account) => total + (account.windows ?? []).filter(window => window.resetsAt
+          && window.resetsAt > Date.now() && window.resetsAt - Date.now() <= 86400000).length, 0),
+      } : undefined
+      return h('div', { className: 'ofm_page ofm_quota' },
+        h('header', { className: 'ofm_directoryhero' },
+          h('div', { className: 'ofm_pagehead' },
+            h('div', { className: 'ofm_pagetitle' }, h('h2', null, t('quota.title')), h('p', { className: 'ofm_pagesub' }, t('quota.sub'))),
+            h('div', { className: 'ofm_row' },
+              h('select', { className: 'ofm_input', 'aria-label': t('quota.auto'), value: data?.settings?.autoRefreshMinutes ?? 0, onChange: event => void setAuto(Number(event.target.value)) },
+                h('option', { value: 0 }, t('quota.autoOff')), h('option', { value: 5 }, t('quota.auto5')), h('option', { value: 15 }, t('quota.auto15')), h('option', { value: 30 }, t('quota.auto30')), h('option', { value: 60 }, t('quota.auto60'))),
+              h('button', { type: 'button', className: 'ofm_btn', disabled: refreshing, onClick: () => void refresh() }, refreshing ? t('quota.refreshing') : t('quota.refresh')))),
+          h('div', { className: 'ofm_quota_metrics' },
+            [
+              { key: 'providers', label: t('quota.providers'), value: summary?.providers, detail: `${summary?.accounts ?? 0} 个账号` },
+              { key: 'healthy', label: t('quota.healthy'), value: summary?.healthy, detail: `异常 ${summary?.abnormal ?? 0}` },
+              { key: 'near', label: t('quota.near'), value: summary?.nearExhaustion, detail: '阈值 20%' },
+              { key: 'resets', label: t('quota.resets'), value: summary?.upcomingResets, detail: '24 小时内' },
+              { key: 'credits', label: t('quota.credits'), value: summary?.credits?.length ? summary.credits.map(row => `${quotaNumber(row.amount)} ${row.unit}`).join(' · ') : '—', detail: '按单位分组' },
+              { key: 'local', label: t('quota.local'), value: summary?.localUsage ? quotaNumber(summary.localUsage.total) : '—', detail: `7 天 ${quotaNumber(summary?.localUsage?.week)} · 30 天 ${quotaNumber(summary?.localUsage?.month)}` },
+            ].map(metric =>
+              h('div', { className: 'ofm_card ofm_quota_metric', key: metric.key }, h('span', null, metric.label), h('strong', null, metric.value ?? '—'), h('small', null, metric.detail))))),
+        error !== '' ? h('div', { className: 'ofm_callout ofm_error', role: 'alert' }, h('span', null, error), h('button', { type: 'button', className: 'ofm_btn ghost', onClick: () => void load() }, t('retry'))) : null,
+        message !== '' ? h('div', { className: 'ofm_note', role: 'status' }, message) : null,
+        h('div', { className: 'ofm_row' }, h('span', { className: 'ofm_note' }, '提醒阈值'),
+          [50, 20, 10].map(value => h('button', { key: value, type: 'button', className: 'ofm_btn ghost', 'aria-pressed': thresholds.includes(value), onClick: () => void toggleThreshold(value) }, `${value}%`))),
+        h('div', { className: 'ofm_directorytools' },
+          h('label', null, t('quota.search'), h('input', { className: 'ofm_input', type: 'search', value: query, placeholder: t('quota.search'), onChange: event => setQuery(event.target.value) })),
+          h('div', { className: 'ofm_seg', role: 'group', 'aria-label': t('quota.view') },
+            h('button', { type: 'button', 'aria-pressed': !ring, onClick: () => setRing(false) }, t('quota.bars')),
+            h('button', { type: 'button', 'aria-pressed': ring, onClick: () => setRing(true) }, t('quota.rings'))),
+          h('span', { className: 'ofm_note' }, `${providers.length} 个供应商 · ${accountCount} 个账号`)),
+        data?.alerts?.length ? h('section', { className: 'ofm_quota_alerts', 'aria-label': t('quota.alerts') },
+          h('div', { className: 'ofm_quota_sectionhead' }, h('h3', null, t('quota.alerts')), h('span', { className: 'ofm_note' }, `${data.alerts.length} 条`)),
+          h('div', { className: 'ofm_row ofm_quota_alertlist' }, data.alerts.slice(0, 12).map(alert => h('div', { className: 'ofm_quota_alert', key: alert.id },
+            h('span', { className: 'ofm_note' }, alert.kind), h('span', null, alert.message))))) : null,
+        h('div', { className: 'ofm_quota_layout' },
+          h('div', { className: 'ofm_quota_grid' }, providers.map(provider => h(QuotaProviderCard, {
+            key: provider.key, provider, ring, selected,
+            onSelect: key => setSelected(key === selected ? undefined : key),
+          }))),
+          detail ? h('aside', { className: 'ofm_card ofm_quota_detail' },
+            h('div', { className: 'ofm_quota_sectionhead' }, h('div', null, h('h3', null, detail.account?.name ?? detail.account?.id), h('span', { className: 'ofm_note' }, `${detail.provider?.name ?? detail.provider?.id} · ${detail.provider?.id}`)), h('span', { className: 'ofm_note' }, QUOTA_SOURCE_LABEL(detail.source?.kind))),
+            detail.source?.error ? h('p', { className: 'ofm_callout ofm_error', role: 'alert' }, detail.source.error.message) : null,
+            h('dl', { className: 'ofm_quota_facts' }, [['账号状态', QUOTA_STATE_LABEL(detail.account?.state)], ['套餐', detail.account?.plan ?? '未知'], ['最后刷新', quotaTime(detail.observedAt)], ['额度来源', detail.source?.label ?? '未知'], ['本地请求', detail.usage ? quotaNumber(detail.usage.calls) : '—'], ['本地 Token', detail.usage ? quotaNumber(detail.usage.total) : '—']].map(([label, value]) => h('div', { key: label }, h('dt', null, label), h('dd', null, value)))),
+            h('h4', null, '额度窗口'), h('div', { className: 'ofm_quota_windows' }, detail.windows?.length ? detail.windows.map(window => h(QuotaMeter, { key: window.id, window, ring: false })) : h('p', { className: 'ofm_note' }, '供应商没有返回可识别的额度窗口。')),
+            h('h4', null, '历史变化'), detail.history?.length ? h('div', { className: 'ofm_quota_history' }, detail.history.slice(-20).map((point, index) => h('div', { key: `${point.at}-${index}`, className: 'ofm_quota_historyrow' },
+              h('span', null, quotaTime(point.at)), h('span', null, Object.entries(point.windows ?? {}).map(([id, value]) => `${id} ${Math.round(Number(value))}`).join(' · ') || '无窗口读数'), h('span', null, point.credits === null ? '—' : quotaNumber(point.credits))))) : h('p', { className: 'ofm_note' }, '还没有历史采样。刷新后保留最近 720 条小时级快照。'))
+            : null),
+        h('footer', { className: 'ofm_note ofm_quota_foot' }, h('span', null, '官方额度、历史快照与本地日志分开标注；查询失败保留上次有效值。'), h('span', null, data ? `更新于 ${quotaTime(data.generatedAt)}` : '')))
+    }
+    // ── 排行榜 ────────────────────────────────────────────────────────────────
+    // 登录、授权门禁、轮询与清空时机都在共用的 src/leaderboard-session.js，
+    // 这里只负责显示。服务没给的值显示 —，不补 0，也不猜哪一行是本人。
+    // 限流时间放在页面外，重新打开页面不会提前重试。
+    const LB_LIMITS = new Map()
+    const LB_PERIOD_KEY = { today: 'lb.period.today', yesterday: 'lb.period.yesterday', week: 'lb.period.week', month: 'lb.period.month', all: 'lb.period.all' }
+    const LB_PLACE = ['ofm_lb_place_1', 'ofm_lb_place_2', 'ofm_lb_place_3']
+    const LB_ISSUE_KEY = { short: 'lb.account.nicknameShort', long: 'lb.account.nicknameLong', format: 'lb.account.nicknameFormat', reserved: 'lb.account.nicknameReserved' }
+    const lbCompact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+    const lbKnown = value => typeof value === 'number' && Number.isFinite(value)
+    const lbNumber = value => lbKnown(value) ? lbCompact.format(value) : '—'
+    const lbExact = value => lbKnown(value) ? value.toLocaleString() : '—'
+    const lbTime = value => {
+      const at = Date.parse(value ?? '')
+      return Number.isFinite(at) ? new Date(at).toLocaleString() : '—'
+    }
+    const lbFailure = (t, failure) => t(`lb.error.${failure.kind}`)
+    // 按契约 409 表示没有删除；没收到明确答复时，结果未知。
+    const lbDeleteText = (t, failure) => failure.kind === 'conflict' ? t('lb.delete.changed')
+      : (['timeout', 'unavailable', 'unauthorized', 'unknown'].includes(failure.kind) ? t('lb.delete.unconfirmed') : t('lb.delete.failed')).replace('{reason}', lbFailure(t, failure))
+    const lbActionText = (t, { action, failure }) => action === 'delete' ? lbDeleteText(t, failure) : action === 'logout' ? `${t('lb.error.logout')} ${lbFailure(t, failure)}`
+      : action === 'cancel' ? `${t('lb.error.authCancel')} ${lbFailure(t, failure)}`
+        // 设置类错误原样带上服务端提示，它会指出具体违反了哪条规则。
+        : `${t('lb.error.settings')} ${failure.message !== '' && ['invalid', 'conflict'].includes(failure.kind)
+          ? t('lb.error.server').replace('{message}', () => failure.message) : lbFailure(t, failure)}`
+    const lbTrend = (t, value) => value === null ? ['—', t('lb.trend.none')]
+      : value > 0 ? [`↑${value}`, t('lb.trend.up').replace('{n}', lbExact(value))]
+        : value < 0 ? [`↓${-value}`, t('lb.trend.down').replace('{n}', lbExact(-value))] : ['0', t('lb.trend.flat')]
+    const lbVerifyUrl = value => {
+      try {
+        const url = new URL(String(value ?? ''))
+        return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined
+      } catch { return undefined }
+    }
+
+    /** 到 at 为止的剩余秒数；没有可倒数的就不开计时器。 */
+    function useLeaderboardCountdown(at) {
+      const [now, setNow] = useState(() => Date.now())
+      useEffect(() => {
+        if (at === null) return undefined
+        setNow(Date.now())
+        const timer = setInterval(() => {
+          setNow(Date.now())
+          if (Date.now() >= at) clearInterval(timer)
+        }, 1000)
+        return () => clearInterval(timer)
+      }, [at])
+      return at === null ? 0 : Math.max(0, Math.ceil((at - now) / 1000))
+    }
+
+    function LeaderboardRetry({ t, failure, onRetry }) {
+      const left = useLeaderboardCountdown(failure?.retryAt ?? null)
+      return h(Button, { disabled: left > 0, onClick: onRetry }, left > 0 ? t('lb.common.retryIn').replace('{n}', left) : t('lb.common.retry'))
+    }
+
+    function LeaderboardProblem({ t, title, failure, onRetry }) {
+      return h('div', { className: 'ofm_callout ofm_error', role: 'alert' },
+        h('div', { style: { flex: 1 } }, title === undefined ? null : h('b', null, title), failure ? h('div', null, lbFailure(t, failure)) : null),
+        h(LeaderboardRetry, { t, failure, onRetry }))
+    }
+
+    function LeaderboardActionError({ t, error, onDismiss }) {
+      const left = useLeaderboardCountdown(error.failure.retryAt)
+      return h('div', { className: 'ofm_callout ofm_error', role: 'alert' },
+        h('div', { style: { flex: 1 } }, lbActionText(t, error), left > 0 ? ` ${t('lb.common.retryIn').replace('{n}', left)}` : null),
+        h(Button, { kind: 'ghost', onClick: onDismiss }, t('lb.common.dismiss')))
+    }
+
+    /** 正在核实或修改授权时，数据已从页面撤下。 */
+    const lbChecking = state => state.loading || state.busy !== ''
+
+    const LeaderboardSkeleton = ({ label, height }) => h('div', { className: 'ofm_skel', role: 'status', 'aria-label': label, style: { minHeight: height } })
+
+    /** 纯 CSS 柱图。未知的一天不画柱子，0 画一条细线，两者能分清。 */
+    function LeaderboardBars({ rows, valueOf, title, empty, labels }) {
+      const values = rows.map(valueOf)
+      if (!values.some(lbKnown)) return h('p', { className: 'ofm_note' }, empty)
+      const peak = Math.max(1, ...values.filter(lbKnown))
+      return h('div', null,
+        h('div', { className: 'ofm_lb_bars', role: 'img', 'aria-label': title }, rows.map((row, index) => h('span', {
+          key: row.day, title: `${row.day} · ${lbExact(values[index])}`,
+        }, lbKnown(values[index]) ? h('i', { style: { height: `${Math.max(2, 100 * values[index] / peak)}%` } }) : null))),
+        h('div', { className: 'ofm_lb_axis', 'aria-hidden': 'true' }, (labels === 'ends' ? [rows[0], rows[rows.length - 1]] : rows)
+          .map((row, index) => h('span', { key: index }, row.day.slice(5).replace('-', '/')))))
+    }
+
+    function LeaderboardShares({ title, value, empty }) {
+      const rows = leaderboardRows(value)
+      return h('div', { className: 'ofm_card ofm_lb_viz' }, h('h4', null, title),
+        rows.length === 0 ? h('p', { className: 'ofm_note' }, empty) : rows.map((row, index) => h('div', { key: index, className: 'ofm_lb_share' },
+          h('span', { title: leaderboardName(row.name) }, leaderboardName(row.name)),
+          h('b', { title: lbExact(row.tokens) }, lbKnown(row.share) ? `${Math.round(row.share * 1000) / 10}%` : '—'),
+          h('span', { className: 'ofm_lb_track' }, h('i', { style: { width: `${lbKnown(row.share) ? row.share * 100 : 0}%` } })))))
+    }
+
+    function LeaderboardOverview({ t, state, onRetry }) {
+      const { data, loading, error } = state.overview
+      if (!data) {
+        return loading || lbChecking(state) ? h(LeaderboardSkeleton, { label: t('lb.loading.overview'), height: 180 })
+          : h(LeaderboardProblem, { t, title: t('lb.hero.unavailable'), failure: error, onRetry })
+      }
+      const { today, trend7d, growth30d, split } = data
+      const latest = growth30d[growth30d.length - 1]?.contributors
+      const total = lbKnown(split.input) && lbKnown(split.output) ? split.input + split.output : 0
+      const series = (rows, valueOf) => rows.map(row => `${row.day} ${lbExact(valueOf(row))}`).join('; ')
+      return h(Fragment, null,
+        error ? h(LeaderboardProblem, { t, failure: error, onRetry }) : null,
+        h('div', { className: 'ofm_kpis' },
+          h(KpiCard, { label: t('lb.hero.todayTokens'), value: lbNumber(today.tokens), sub: `${lbExact(today.tokens)} ${t('lb.unit.tokens')}` }),
+          h(KpiCard, { label: t('lb.hero.public'), value: lbExact(today.publicContributors) }),
+          h(KpiCard, { label: t('lb.hero.anonymous'), value: lbExact(today.anonymousContributors) })),
+        h('div', { className: 'ofm_lb_vizzes' },
+          h('div', { className: 'ofm_card ofm_lb_viz' }, h('h4', null, t('lb.hero.trend7d')),
+            h(LeaderboardBars, { rows: trend7d, valueOf: row => row.tokens, empty: t('lb.hero.noData'),
+              title: t('lb.hero.trendAria').replace('{values}', series(trend7d, row => row.tokens)) })),
+          h('div', { className: 'ofm_card ofm_lb_viz' }, h('h4', null, t('lb.hero.growth30d'),
+            lbKnown(latest) ? h('span', { className: 'ofm_note' }, t('lb.hero.latest').replace('{n}', lbExact(latest))) : null),
+          h(LeaderboardBars, { rows: growth30d, valueOf: row => row.contributors, empty: t('lb.hero.noData'), labels: 'ends',
+            title: t('lb.hero.growthAria').replace('{values}', series(growth30d, row => row.contributors)) })),
+          h(LeaderboardShares, { title: t('lb.hero.modelShare'), value: data.modelShare, empty: t('lb.hero.noData') }),
+          h(LeaderboardShares, { title: t('lb.hero.channelShare'), value: data.channelShare, empty: t('lb.hero.noData') }),
+          h('div', { className: 'ofm_card ofm_lb_viz' }, h('h4', null, t('lb.hero.split')),
+            total > 0 ? h('div', { className: 'ofm_lb_split', 'aria-hidden': 'true' },
+              h('i', { style: { width: `${100 * split.input / total}%` } }), h('i', { style: { width: `${100 * split.output / total}%` } })) : null,
+            split.input === null && split.output === null ? h('p', { className: 'ofm_note' }, t('lb.hero.noData'))
+              : h('div', { className: 'ofm_lb_facts' },
+                h('div', null, h('span', null, t('lb.hero.input')), h('b', { title: lbExact(split.input) }, lbNumber(split.input))),
+                h('div', null, h('span', null, t('lb.hero.output')), h('b', { title: lbExact(split.output) }, lbNumber(split.output)))))),
+        h('p', { className: 'ofm_note' }, t('lb.hero.generated').replace('{time}', lbTime(data.generatedAt))))
+    }
+
+    function LeaderboardRank({ t, state, onRetry }) {
+      const { data, loading, error } = state.rank
+      const hidden = state.user?.public !== true
+      return h('section', { className: 'ofm_card' },
+        h('h3', null, t('lb.rank.title').replace('{period}', t(LB_PERIOD_KEY[state.period]))),
+        !data ? loading || lbChecking(state) ? h(LeaderboardSkeleton, { label: t('lb.loading.rank'), height: 62 })
+          : h(LeaderboardProblem, { t, title: t('lb.rank.unavailable'), failure: error, onRetry })
+          : data.public !== true ? h('div', null, h('b', null, hidden ? t('lb.rank.notPublic') : t('lb.rank.none')),
+            h('p', { className: 'ofm_note' }, hidden ? t('lb.rank.notPublicHint') : t('lb.rank.noneHint')))
+            : h('div', { className: 'ofm_lb_rankrow' },
+              h('div', null, h('strong', { className: 'ofm_lb_bigrank' }, `#${lbExact(data.rank)}`),
+                h('span', { className: 'ofm_note' }, t('lb.rank.participants').replace('{n}', lbExact(data.participants)))),
+              h('div', { className: 'ofm_lb_facts' },
+                h('div', null, h('span', null, t('lb.col.tokens')), h('b', { title: lbExact(data.tokens) }, lbNumber(data.tokens))),
+                h('div', null, h('span', null, t('lb.rank.requests')), h('b', null, lbExact(data.requests))))))
+    }
+
+    const lbName = (t, entry) => String(entry.nickname ?? '').trim() || t('lb.common.unknown')
+    const lbChannel = entry => leaderboardName(entry.topChannel).toUpperCase()
+
+    function LeaderboardPodium({ t, entries }) {
+      return h('ol', { className: 'ofm_lb_podium' }, entries.map((entry, index) => {
+        const [mark, label] = lbTrend(t, entry.trend)
+        return h('li', { key: index, className: `ofm_card ofm_lb_podiumcard ${LB_PLACE[index]}` },
+          h('div', { className: 'ofm_lb_cardhead' }, h('span', { className: 'ofm_lb_medal' }, `#${lbExact(entry.rank)}`),
+            h('span', { className: 'ofm_note', title: label, 'aria-label': label, role: 'img' }, mark)),
+          h('strong', { className: 'ofm_lb_name', title: lbName(t, entry) }, lbName(t, entry)),
+          h('div', null, h('b', { className: 'ofm_lb_tokens', title: lbExact(entry.tokens) }, lbNumber(entry.tokens)), ` ${t('lb.unit.tokens')}`),
+          h('div', { className: 'ofm_lb_facts' },
+            h('div', null, h('span', null, t('lb.col.requests')), h('b', null, lbExact(entry.requests))),
+            h('div', null, h('span', null, t('lb.col.topModel')), h('b', { title: leaderboardName(entry.topModel) }, leaderboardName(entry.topModel))),
+            h('div', null, h('span', null, t('lb.col.topChannel')), h('b', null, lbChannel(entry)))))
+      }))
+    }
+
+    function LeaderboardRows({ t, entries }) {
+      return h('div', { className: 'ofm_tablewrap', tabIndex: 0, role: 'region', 'aria-label': t('lb.board.title') }, h('table', { className: 'ofm_table' },
+        h('thead', null, h('tr', null, [t('lb.col.rank'), t('lb.col.contributor'), t('lb.col.tokens'), t('lb.col.requests'), t('lb.col.topModel'), t('lb.col.topChannel'), t('lb.col.trend')]
+          .map(label => h('th', { key: label, scope: 'col' }, label)))),
+        h('tbody', null, entries.map((entry, index) => {
+          const [mark, label] = lbTrend(t, entry.trend)
+          return h('tr', { key: `${entry.rank}:${index}` },
+            h('td', null, `#${lbExact(entry.rank)}`),
+            h('td', { title: lbName(t, entry) }, lbName(t, entry)),
+            h('td', { title: lbExact(entry.tokens) }, lbNumber(entry.tokens)),
+            h('td', null, lbExact(entry.requests)),
+            h('td', { title: leaderboardName(entry.topModel) }, leaderboardName(entry.topModel)),
+            h('td', null, lbChannel(entry)),
+            h('td', { title: label }, mark))
+        }))))
+    }
+
+    function LeaderboardBoard({ t, state, session, onRetry }) {
+      const { data, loading, error } = state.top
+      const entries = leaderboardRows(data?.entries)
+      const podium = entries.length >= 3 ? entries.slice(0, 3) : []
+      const rest = entries.slice(podium.length)
+      return h(Section, { title: t('lb.board.title'), hint: t('lb.board.sub') },
+        h('div', { className: 'ofm_lb_board' },
+          h('div', { className: 'ofm_row' },
+            h('div', { className: 'ofm_seg', role: 'group', 'aria-label': t('lb.tabs.period') }, LEADERBOARD_PERIODS.map(value => h('button', {
+              key: value, type: 'button', 'aria-pressed': state.period === value ? 'true' : 'false', onClick: () => session.setPeriod(value),
+            }, t(LB_PERIOD_KEY[value])))),
+            data ? h('span', { className: 'ofm_note' }, t('lb.board.count').replace('{n}', lbExact(entries.length))) : null),
+          !data ? loading || lbChecking(state) ? h(LeaderboardSkeleton, { label: t('lb.loading.board'), height: 260 })
+            : h(LeaderboardProblem, { t, title: t('lb.board.unavailable'), failure: error, onRetry })
+            : h(Fragment, null,
+              error ? h(LeaderboardProblem, { t, failure: error, onRetry }) : null,
+              entries.length === 0 ? h('div', { className: 'ofm_card' }, h('b', null, t('lb.board.emptyTitle')), h('p', { className: 'ofm_note' }, t('lb.board.emptyCopy'))) : null,
+              podium.length > 0 ? h(LeaderboardPodium, { t, entries: podium }) : null,
+              rest.length > 0 ? h(LeaderboardRows, { t, entries: rest }) : null,
+              h('p', { className: 'ofm_note' }, t('lb.board.generated').replace('{time}', lbTime(data.generatedAt))))))
+    }
+
+    const LeaderboardScope = ({ t }) => h('div', { className: 'ofm_lb_scope' }, h('h3', null, t('lb.scope.title')),
+      h('ul', null, h('li', null, t('lb.scope.collect')), h('li', null, t('lb.scope.public')), h('li', null, t('lb.scope.never')), h('li', null, t('lb.scope.leave'))))
+
+    /** 登录码留在页面上，由用户自己复制并打开 GitHub，不自动弹窗盖住它。 */
+    function LeaderboardDevice({ t, login, session }) {
+      const [copied, setCopied] = useState('')
+      const left = useLeaderboardCountdown(login.deadline)
+      const retry = useLeaderboardCountdown(login.retryAt)
+      useEffect(() => {
+        if (copied !== 'done') return undefined
+        const timer = setTimeout(() => setCopied(''), 2000)
+        return () => clearTimeout(timer)
+      }, [copied])
+      const url = lbVerifyUrl(login.device.verificationUri)
+      return h('div', { className: 'ofm_lb_device' },
+        h('span', { className: 'ofm_note' }, t('lb.auth.codeLabel')),
+        h('code', { className: 'ofm_lb_code' }, login.device.userCode),
+        h('div', { className: 'ofm_row' },
+          h(Button, { onClick: () => copy(login.device.userCode, ok => setCopied(ok ? 'done' : 'failed')) }, copied === 'done' ? t('lb.auth.copied') : t('lb.auth.copyCode')),
+          url ? h('a', { className: 'ofm_btn primary ofm_lb_open', href: url, target: '_blank', rel: 'noopener noreferrer' }, t('lb.auth.open'))
+            : h('span', { className: 'ofm_note' }, t('lb.auth.openFallback'))),
+        copied === 'failed' ? h('p', { className: 'ofm_lb_bad', role: 'alert' }, t('lb.auth.copyFailed')) : null,
+        h('p', { className: 'ofm_note' }, t('lb.auth.codeHint')),
+        h('div', { className: 'ofm_row' },
+          h('span', { className: 'ofm_note', role: 'status' }, login.error && retry > 0
+            ? (login.error.kind === 'rateLimited' ? t('lb.auth.limited') : t('lb.auth.retrying')).replace('{n}', retry) : t('lb.auth.waiting')),
+          h('span', { className: 'ofm_note' }, t('lb.auth.remaining').replace('{time}', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)),
+          h(Button, { kind: 'ghost', onClick: () => session.cancelLogin() }, t('lb.auth.cancel'))))
+    }
+
+    function LeaderboardLogin({ t, state, session }) {
+      const { login } = state
+      const left = useLeaderboardCountdown(login.retryAt)
+      const starting = login.phase === 'starting'
+      const ended = !starting && login.phase !== 'idle' && login.phase !== 'waiting'
+      return h('div', { className: 'ofm_card ofm_lb_gate' },
+        h('div', { className: 'ofm_lb_gatemain' },
+          h('h3', null, t('lb.gate.title')), h('p', null, t('lb.gate.copy')),
+          h('div', { className: 'ofm_callout' }, t('lb.auth.sameAccount')),
+          login.phase === 'waiting' ? h(LeaderboardDevice, { key: login.device.userCode, t, login, session })
+            : h(Fragment, null,
+              ended ? h('div', { role: 'alert' }, h('b', null, t(`lb.auth.${login.phase}`)),
+                h('p', { className: 'ofm_note' }, login.error ? lbFailure(t, login.error) : t(`lb.auth.${login.phase}Hint`))) : null,
+              h(Button, { kind: 'primary', busy: starting, disabled: left > 0 || state.busy !== '', onClick: () => session.startLogin() },
+                starting ? t('lb.auth.starting') : left > 0 ? t('lb.common.retryIn').replace('{n}', left) : ended ? t('lb.auth.again') : t('lb.auth.signIn'))),
+          h('p', { className: 'ofm_note' }, t('lb.auth.security'))),
+        h(LeaderboardScope, { t }))
+    }
+
+    /** 弹窗由登录会话掌管，页面上换成另一次登录时会自己关掉。 */
+    function LeaderboardDelete({ t, state, session }) {
+      const dialog = useRef(null)
+      const busy = state.busy === 'delete'
+      const failure = state.actionError?.action === 'delete' ? state.actionError.failure : null
+      const left = useLeaderboardCountdown(failure?.retryAt ?? null)
+      useEffect(() => {
+        const node = dialog.current
+        // 取消是第一个按钮，默认焦点落在它上面。
+        node?.querySelector('button')?.focus()
+        const keydown = event => {
+          if (event.key !== 'Escape' || [...document.querySelectorAll('.ofm_scrim [aria-modal="true"]')].at(-1) !== node) return
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          session.closeDelete()
+        }
+        window.addEventListener('keydown', keydown, true)
+        return () => window.removeEventListener('keydown', keydown, true)
+      }, [])
+      return ReactDOM.createPortal(h('div', { className: 'ofm_scrim' },
+        h('div', { ref: dialog, className: 'ofm_modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('lb.delete.title'), tabIndex: -1 },
+          h('div', { className: 'ofm_modalhead' }, t('lb.delete.title')),
+          h('div', { className: 'ofm_modalbody' }, h('p', null, t('lb.delete.copy')),
+            failure ? h('p', { className: 'ofm_lb_bad', role: 'alert' }, lbDeleteText(t, failure)) : null),
+          h('div', { className: 'ofm_modalfoot' },
+            h(Button, { disabled: busy, onClick: session.closeDelete }, t('lb.common.cancel')),
+            h(Button, { kind: 'ofm_lb_danger', busy, disabled: left > 0 || state.loading, onClick: () => session.deleteAccount() },
+              busy ? t('lb.delete.busy') : left > 0 ? t('lb.common.retryIn').replace('{n}', left) : t('lb.delete.confirm'))))), document.body)
+    }
+
+    function LeaderboardSettings({ t, state, session }) {
+      const { user } = state
+      const saved = user.nickname ?? ''
+      const [draft, setDraft] = useState(saved)
+      useEffect(() => setDraft(saved), [saved])
+      const busy = lbChecking(state)
+      const issue = draft === '' ? null : leaderboardNicknameIssue(draft)
+      const keep = draft === '' && user.public
+      const canPublish = user.contribute && draft !== '' && issue === null
+      const nicknameOff = busy || issue !== null || keep || draft === saved
+      return h(Section, { title: t('lb.account.title') },
+        h('div', { className: 'ofm_card ofm_lb_settings' },
+          h('div', { className: 'ofm_lb_cardhead' }, h('strong', { className: 'ofm_lb_name' }, saved || t('lb.account.member')),
+            h(Pill, { tone: user.contribute ? 'ok' : undefined }, user.public ? t('lb.account.statePublic') : user.contribute ? t('lb.account.stateAnonymous') : t('lb.account.stateOff'))),
+          h('div', null, h(Switch, { label: t('lb.account.contribute'), checked: user.contribute, disabled: busy, busy: state.busy === 'contribute', onChange: () => session.setContribute(!user.contribute) }),
+            h('p', { className: 'ofm_note' }, t('lb.account.contributeHint'))),
+          h('div', null, h(Switch, { label: t('lb.account.public'), checked: user.public, disabled: busy || (!user.public && !canPublish), busy: state.busy === 'public', onChange: () => session.setPublic(!user.public, draft) }),
+            h('p', { className: 'ofm_note' }, user.public || canPublish ? t('lb.account.publicHint') : t('lb.account.publicBlocked'))),
+          h('form', { className: 'ofm_lb_field', onSubmit: event => { event.preventDefault(); if (!nicknameOff) void session.saveNickname(draft) } },
+            h('label', null, h('span', null, t('lb.account.nickname')),
+              h('input', {
+                className: 'ofm_input', value: draft, disabled: state.busy !== '', autoComplete: 'off', spellCheck: false, placeholder: t('lb.account.nicknamePlaceholder'),
+                'aria-invalid': issue !== null || keep ? 'true' : undefined, 'aria-describedby': 'ofm-lb-nickname-hint', onChange: event => setDraft(event.target.value),
+              })),
+            h('p', { id: 'ofm-lb-nickname-hint', className: issue !== null || keep ? 'ofm_lb_bad' : 'ofm_note' },
+              keep ? t('lb.account.nicknameKeep') : issue !== null ? t(LB_ISSUE_KEY[issue]) : t('lb.account.nicknameHint')),
+            h(Button, { disabled: nicknameOff, busy: state.busy === 'nickname', onClick: () => session.saveNickname(draft) },
+              state.busy === 'nickname' ? t('lb.account.saving') : t('lb.account.save'))),
+          h('div', { className: 'ofm_lb_exit' },
+            h(Button, { disabled: busy, onClick: () => session.logout() }, t('lb.account.logout')),
+            h('p', { className: 'ofm_note' }, t('lb.account.deleteHint')),
+            h(Button, { kind: 'ofm_lb_dangerline', disabled: busy, onClick: session.askDelete }, t('lb.account.delete')))))
+    }
+
+    function LeaderboardPage(props) {
+      const { t } = props
+      const session = useMemo(() => createLeaderboardSession({
+        limits: LB_LIMITS,
+        call: (path, body, { signal, timeoutMs }) => body === undefined
+          ? api(`/leaderboard${path}`, { signal, timeout: timeoutMs }) : post(`/leaderboard${path}`, body, timeoutMs),
+      }), [])
+      const [state, setState] = useState(session.getState)
+      useEffect(() => {
+        const stop = session.subscribe(() => setState(session.getState()))
+        const visible = () => { if (!document.hidden) session.visible() }
+        document.addEventListener('visibilitychange', visible)
+        session.open()
+        return () => { stop(); document.removeEventListener('visibilitychange', visible); session.close() }
+      }, [session])
+      const { view, busy, notice, actionError } = state
+      const refresh = () => session.refresh()
+      const refreshing = state.loading || state.top.loading || state.rank.loading || state.overview.loading
+      return h('div', { className: 'ofm_page ofm_lb', 'data-view': view },
+        h(PageHero, { title: t('lb.title'), sub: t('lb.sub') },
+          h('div', { className: 'ofm_lb_refresh' }, h(Button, { disabled: refreshing || busy !== '', onClick: refresh }, refreshing ? t('lb.refreshing') : t('lb.refresh')))),
+        notice === '' ? null : h('div', { className: 'ofm_callout ofm_lb_notice', role: 'status' },
+          h('div', { style: { flex: 1 } }, t(`lb.notice.${notice}`)), h(Button, { kind: 'ghost', onClick: session.dismiss }, t('lb.common.dismiss'))),
+        actionError === null || state.deletion !== null ? null : h(LeaderboardActionError, { t, error: actionError, onDismiss: session.dismiss }),
+        state.statusError ? h(LeaderboardProblem, { t, title: view === 'unavailable' ? t('lb.unavailable.title') : undefined, failure: state.statusError, onRetry: refresh }) : null,
+        view === 'loading' ? h(LeaderboardSkeleton, { label: t('lb.loading.status'), height: 180 }) : null,
+        view === 'signed-out' ? h(LeaderboardLogin, { t, state, session }) : null,
+        view !== 'idle' && view !== 'active' ? null : h('div', { className: 'ofm_lb_layout' },
+          h('div', { className: 'ofm_lb_main' }, view === 'idle'
+            ? h('div', { className: 'ofm_card ofm_lb_gate' },
+              h('div', { className: 'ofm_lb_gatemain' }, h('h3', null, t('lb.join.title')), h('p', null, t('lb.join.copy')),
+                h(Button, { kind: 'primary', disabled: lbChecking(state), busy: busy === 'contribute', onClick: () => session.setContribute(true) }, t('lb.join.action')),
+                h('p', { className: 'ofm_note' }, t('lb.join.wait'))),
+              h(LeaderboardScope, { t }))
+            : h(Fragment, null,
+              h(LeaderboardRank, { t, state, onRetry: refresh }),
+              h(Section, { title: t('lb.hero.title') }, h(LeaderboardOverview, { t, state, onRetry: refresh })),
+              h(LeaderboardBoard, { t, state, session, onRetry: refresh }))),
+          h('aside', { className: 'ofm_lb_side' }, h(LeaderboardSettings, { key: state.sessionVersion, t, state, session }))),
+        state.deletion === null ? null : h(LeaderboardDelete, { t, state, session }))
+    }
     const LEDGER_EMPTY = () => ({ requests: 0, reportedRequests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, errors: 0 })
 
     /** Weighted merge of tree rows: averages are re-weighted by request count
@@ -12794,7 +15886,10 @@ function compareVersions(a, b) {
               onClick: () => setScope(key),
             }, key === 'today' ? t('dash.today') : t('dash.all')))),
           h(Button, { onClick: () => void ledger.reload() }, t('dash.refresh'))),
-        !loaded ? h('div', { className: 'ofm_chanwrap' }, [0, 1, 2].map(i => h('div', { className: 'ofm_skel', key: i, style: { minHeight: 120 } }))) : null,
+        ledger.status === 'error' ? h('div', { className: 'ofm_callout' },
+          h('div', null, `${t('dash.error')}: ${ledger.error}`),
+          h(Button, { onClick: () => void ledger.reload() }, t('dash.refresh'))) : null,
+        !loaded && ledger.status !== 'error' ? h('div', { className: 'ofm_chanwrap' }, [0, 1, 2].map(i => h('div', { className: 'ofm_skel', key: i, style: { minHeight: 120 } }))) : null,
         loaded ? h('div', { className: 'ofm_kpis' },
           h(KpiCard, { label: scope === 'today' ? t('dash.kpiToday') : t('dash.kpiScopeAll'), value: fmtInt(tokenTotal), sub: `${t('dash.input')} ${fmtInt(totals.inputTokens)} · ${t('dash.output')} ${fmtInt(totals.outputTokens)} · ${t('dash.reasoning')} ${fmtInt(totals.reasoningTokens)}` }),
           h(KpiCard, { label: t('dash.kpiCumulative'), value: fmtInt((cumulative.inputTokens ?? 0) + (cumulative.outputTokens ?? 0)), sub: `${t('dash.input')} ${fmtInt(cumulative.inputTokens)} · ${t('dash.output')} ${fmtInt(cumulative.outputTokens)} · ${t('dash.reasoning')} ${fmtInt(cumulative.reasoningTokens)}` }),
@@ -12888,6 +15983,7 @@ function compareVersions(a, b) {
     function LogsPage(props) {
       const { t, ctx } = props
       const ledger = useLedger(props)
+      const stats = useAsync(() => api('/stats'), [])
       const [pageSize, setPageSize] = useState(20)
       const [auto, setAuto] = useState(false)
       const reload = ledger.reload
@@ -12953,6 +16049,15 @@ function compareVersions(a, b) {
             h('span', { className: 'ofm_note' }, t('logs.page').replace('{page}', String(safePage)).replace('{pages}', String(pages))),
             h(Button, { kind: 'ghost', disabled: safePage >= pages, onClick: () => setPage(value => Math.min(pages, value + 1)) }, '›')) : null,
           h('p', { className: 'ofm_note' }, t('logs.windowNote'))) : null)
+        , h(Section, { title: t('logs.routeTitle'), hint: t('logs.routeHint') },
+          stats.status === 'loading' ? h('div', { className: 'ofm_skel', style: { minHeight: 120 } })
+            : stats.status === 'error' ? h('p', { className: 'ofm_note' }, t('logs.routeUnavailable'))
+              : (stats.data?.routeLog ?? []).length === 0 ? h('p', { className: 'ofm_note' }, t('logs.routeEmpty'))
+                : h('div', { className: 'ofm_directory' }, (stats.data.routeLog ?? []).slice().reverse().slice(0, 60).map((row, index) =>
+                  h('div', { className: 'ofm_card', key: `${row.at}-${index}` },
+                    h('div', { className: 'ofm_row' }, h('strong', null, row.model), h('span', { className: 'ofm_note' }, row.policy), h('span', { className: 'ofm_note' }, `${row.attempts} ${t('logs.routeAttempts')}`)),
+                    h('div', { className: 'ofm_note' }, (row.decisions ?? []).map(decision => `${decision.accountId ?? '—'}: ${decision.ok ? 'ok' : decision.code ?? decision.status ?? 'failed'}`).join(' · ')),
+                    h('div', { className: 'ofm_note' }, new Date(row.at).toLocaleString())))))
     }
 
     /** The gateway page: the pack's OpenAI endpoint plus this plugin's relay. */
@@ -12966,6 +16071,14 @@ function compareVersions(a, b) {
       const [relay, setRelay] = useState(undefined)
       const [relayKey, setRelayKey] = useState('')
       const [relayBusy, setRelayBusy] = useState(false)
+      const [gatewayKeys, setGatewayKeys] = useState([])
+      const [gatewayKeysError, setGatewayKeysError] = useState('')
+      const [newGatewayKey, setNewGatewayKey] = useState('')
+      const [keyLabel, setKeyLabel] = useState('')
+      const [keyModels, setKeyModels] = useState('')
+      const [keyScopes, setKeyScopes] = useState(['models:read', 'chat:write'])
+      const [keyLimits, setKeyLimits] = useState({ rpm: '', tpm: '', concurrency: '' })
+      const [keyBusy, setKeyBusy] = useState(false)
       // 免费车道转发端口的接入配方。它和上面这块网关是两条独立监听：这里的地址与
       // 密钥由宿主按实际绑定的端口生成，端口没开就只给一句说明而不是一堆会骗人的
       // 配方（未启用时 /clients 回的是占位端口与占位 Key）。
@@ -12978,7 +16091,14 @@ function compareVersions(a, b) {
       const loadRelay = useCallback(async () => {
         try { setRelay(await api('/chan-gateway')) } catch { setRelay(null) }
       }, [])
-      useEffect(() => { void loadGateway(); void loadRelay() }, [loadGateway, loadRelay])
+      const loadGatewayKeys = useCallback(async () => {
+        try {
+          const value = await api('/gateway/keys', { timeout: 20000 })
+          setGatewayKeys(Array.isArray(value.keys) ? value.keys : [])
+          setGatewayKeysError('')
+        } catch (error) { setGatewayKeysError(String(error?.message ?? error)) }
+      }, [])
+      useEffect(() => { void loadGateway(); void loadRelay(); void loadGatewayKeys() }, [loadGateway, loadRelay, loadGatewayKeys])
 
       const toggleGateway = async enabled => {
         setBusy(true); setNotice('')
@@ -12990,6 +16110,28 @@ function compareVersions(a, b) {
       }
       const showRelayKey = async () => {
         try { setRelayKey((await api('/chan-gateway/key')).key ?? '') } catch { setRelayKey('') }
+      }
+      const createKey = async () => {
+        if (keyBusy) return
+        setGatewayKeysError('')
+        setKeyBusy(true)
+        try {
+          const modelsList = keyModels.split(/[\s,]+/).map(value => value.trim()).filter(Boolean)
+          const limits = Object.fromEntries(Object.entries(keyLimits).map(([key, value]) => [key, Number(value)])
+            .filter(([, value]) => Number.isSafeInteger(value) && value > 0))
+          const value = await post('/gateway/keys', { label: keyLabel.trim(), scopes: keyScopes, ...(modelsList.length ? { models: modelsList } : {}), ...(Object.keys(limits).length ? { limits } : {}) }, 20000)
+          setNewGatewayKey(value.key ?? '')
+          setGatewayKeys(Array.isArray(value.keys) ? value.keys : [])
+          setKeyLabel('')
+        } catch (error) { setGatewayKeysError(String(error?.message ?? error)) }
+        finally { setKeyBusy(false) }
+      }
+      const revokeKey = async id => {
+        if (!window.confirm(t('gw.keysRevokeConfirm'))) return
+        try {
+          const value = await post('/gateway/keys/revoke', { id }, 20000)
+          setGatewayKeys(Array.isArray(value.keys) ? value.keys : [])
+        } catch (error) { setGatewayKeysError(String(error?.message ?? error)) }
       }
 
       // The RPC returns structured values, not strings: `address` is
@@ -13065,7 +16207,7 @@ function compareVersions(a, b) {
               h('div', { className: 'ofm_row' },
                 h('span', { className: 'ofm_note' }, t('gw.relayKey')),
                 h('code', { className: 'ofm_mono' }, relayKey === '' ? '••••••••••••••••' : relayKey),
-                h(Button, { kind: 'ghost', onClick: () => void showRelayKey() }, t('gw.show')),
+                h(Button, { kind: 'ghost', onClick: () => { if (relayKey === '') void showRelayKey(); else setRelayKey('') } }, relayKey === '' ? t('gw.show') : t('gw.hide')),
                 relayKey === '' ? null : h(Button, { kind: 'ghost', onClick: () => copy(relayKey, () => {}) }, t('eac.copy')),
                 h(Button, {
                   kind: 'ghost', disabled: relayBusy,
@@ -13073,6 +16215,31 @@ function compareVersions(a, b) {
                 }, t('gw.rotate'))),
               h('p', { className: 'ofm_note' }, t('gw.relayNote')),
               h('p', { className: 'ofm_note' }, t('gw.freeLaneNote')))),
+        h(Section, { title: t('gw.keysTitle'), hint: t('gw.keysHint') },
+          h('div', { className: 'ofm_panel' },
+            gatewayKeysError !== '' ? h('div', { className: 'ofm_callout ofm_error', role: 'alert' }, gatewayKeysError) : null,
+            h('div', { className: 'ofm_row' },
+              h('div', { className: 'ofm_field', style: { flex: '1 1 200px' } }, h('span', null, t('gw.keysLabel')),
+                h('input', { className: 'ofm_input', value: keyLabel, maxLength: 80, placeholder: t('gw.keysLabelPlaceholder'), onChange: event => setKeyLabel(event.target.value) })),
+              h('div', { className: 'ofm_field', style: { flex: '1 1 220px' } }, h('span', null, t('gw.keysModels')),
+                h('input', { className: 'ofm_input', value: keyModels, placeholder: 'vendor/model, vendor/model-2', onChange: event => setKeyModels(event.target.value) }))),
+            h('div', { className: 'ofm_row' }, ['models:read', 'chat:write', 'responses:write', 'messages:write'].map(scope =>
+              h('label', { key: scope, className: 'ofm_note' }, h('input', { type: 'checkbox', checked: keyScopes.includes(scope), onChange: () => setKeyScopes(current => current.includes(scope) ? current.filter(value => value !== scope) : [...current, scope]) }), ` ${scope}`))),
+            h('div', { className: 'ofm_row' }, [['rpm', t('gw.keysRpm')], ['tpm', t('gw.keysTpm')], ['concurrency', t('gw.keysConcurrency')]].map(([key, label]) =>
+              h('div', { className: 'ofm_field', style: { flex: '1 1 120px' }, key }, h('span', null, label),
+                h('input', { className: 'ofm_input', inputMode: 'numeric', value: keyLimits[key], placeholder: t('gw.keysUnlimited'), onChange: event => setKeyLimits(current => ({ ...current, [key]: event.target.value.replace(/[^\d]/g, '') })) })))),
+            h('div', { className: 'ofm_row' }, h('button', { type: 'button', className: 'ofm_btn', disabled: keyBusy || keyLabel.trim() === '' || keyScopes.length === 0, onClick: () => void createKey() }, t('gw.keysCreate'))),
+            newGatewayKey !== '' ? h('div', { className: 'ofm_callout' }, h('div', null, t('gw.keysOnce')), h('code', { className: 'ofm_mono' }, newGatewayKey), h(Button, { kind: 'ghost', onClick: () => copy(newGatewayKey, () => {}) }, t('eac.copy'))) : null,
+            h('div', { className: 'ofm_tablewrap' }, h('table', { className: 'ofm_table' },
+              h('thead', null, h('tr', null, h('th', null, t('gw.keysName')), h('th', null, t('gw.keysScopes')), h('th', null, t('gw.keysModelsColumn')), h('th', null, t('gw.keysLimits')), h('th', null, t('gw.keysUsage')), h('th', null, t('gw.keysCreated')), h('th', null, ''))),
+              h('tbody', null, gatewayKeys.map(key => h('tr', { key: key.id },
+                h('td', null, key.label, h('div', { className: 'ofm_note' }, key.prefix + '…')),
+                h('td', null, (key.scopes ?? []).join(', ')),
+                h('td', null, key.models?.length ? key.models.join(', ') : t('gw.keysAllModels')),
+                h('td', null, key.limits ? [key.limits.rpm ? `RPM ${key.limits.rpm}` : '', key.limits.tpm ? `TPM ${key.limits.tpm}` : '', key.limits.concurrency ? `${t('gw.keysConcurrency')} ${key.limits.concurrency}` : ''].filter(Boolean).join(' · ') : t('gw.keysUnlimited')),
+                h('td', null, key.usage ? `${key.usage.requests} / ${key.usage.failed} · ~${key.usage.tokens}${key.usage.estimatedTokens ? ' (est.)' : ''}` : t('gw.keysNoUsage')),
+                h('td', null, new Date(key.createdAt).toLocaleString()),
+                h('td', null, h('button', { type: 'button', className: 'ofm_btn ghost', onClick: () => void revokeKey(key.id) }, t('gw.keysRevoke'))))))))))) ,
         h(Section, { title: t('gw.clientsTitle'), hint: t('gw.clientsHint') },
           clients.status === 'loading' ? h('div', { className: 'ofm_skel', style: { minHeight: 96 } })
             : clients.status === 'error'
@@ -13103,7 +16270,7 @@ function compareVersions(a, b) {
                     h('span', { className: 'ofm_cardname' }, snippet.name),
                     h('span', { className: 'ofm_tag' }, snippet.language)),
                   h('pre', { className: 'ofm_snippet' }, snippet.body),
-                  h('div', { className: 'ofm_row' }, h(CopyButton, { t, text: snippet.body }))))))))
+                  h('div', { className: 'ofm_row' }, h(CopyButton, { t, text: snippet.body })))))))
     }
 
     /** Shared page hero for the three gateway-console pages. The caller
@@ -14175,14 +17342,16 @@ function compareVersions(a, b) {
       smart: t('routing.strategy.smart'),
       usage: t('routing.strategy.usage'),
       pace: t('routing.strategy.pace'),
+      weight: t('routing.strategy.weight'),
     })
-    const chainDefinition = ({ id, name, models, strategy, stickyLimit, enabled }) =>
-      ({ id, name, models, strategy: strategy ?? 'fallback', stickyLimit: stickyLimit ?? 1, enabled: enabled !== false })
+    const chainDefinition = ({ id, name, models, strategy, stickyLimit, weights, enabled }) =>
+      ({ id, name, models, strategy: strategy ?? 'fallback', stickyLimit: stickyLimit ?? 1, weights: weights ?? {}, enabled: enabled !== false })
     function ChainEditor(props) {
       const { t, chain, models, onSave, onCancel } = props
       const [name, setName] = useState(chain.name ?? '')
-      const [strategy, setStrategy] = useState(['fallback', 'round-robin', 'smart', 'usage', 'pace'].includes(chain.strategy) ? chain.strategy : 'fallback')
+      const [strategy, setStrategy] = useState(['fallback', 'round-robin', 'smart', 'usage', 'pace', 'weight'].includes(chain.strategy) ? chain.strategy : 'fallback')
       const [stickyLimit, setStickyLimit] = useState(String(chain.stickyLimit ?? 1))
+      const [weights, setWeights] = useState(chain.weights && typeof chain.weights === 'object' ? chain.weights : {})
       const [enabled, setEnabled] = useState(chain.enabled !== false)
       const [members, setMembers] = useState(Array.isArray(chain.models) ? chain.models : [])
       const [picking, setPicking] = useState(false)
@@ -14192,8 +17361,8 @@ function compareVersions(a, b) {
       const lanes = LANE_LABEL(t)
       const maintenance = members.some(id => props.paused?.has(id))
       const preview = useAsync(() => !maintenance && members.length
-        ? post('/combos/preview', { models: members, strategy })
-        : Promise.resolve({ capacity: null }), [members, models, maintenance, strategy])
+        ? post('/combos/preview', { models: members, strategy, weights })
+        : Promise.resolve({ capacity: null }), [members, models, maintenance, strategy, weights])
 
       const move = (index, delta) => setMembers(current => {
         const next = [...current]
@@ -14215,6 +17384,7 @@ function compareVersions(a, b) {
             models: members,
             strategy,
             stickyLimit: Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 1,
+            weights: strategy === 'weight' ? Object.fromEntries(members.map(id => [id, Number.isFinite(Number(weights[id])) && Number(weights[id]) >= 0 ? Number(weights[id]) : 1])) : {},
             enabled,
           })
         } catch (failure) { setError(String(failure?.message ?? failure)) } finally { setBusy(false) }
@@ -14250,6 +17420,7 @@ function compareVersions(a, b) {
           })),
         strategy === 'smart' ? h('p', { className: 'ofm_note' }, t('routing.smartHint')) : null,
         strategy === 'round-robin' ? h('p', { className: 'ofm_note' }, t('routing.stickyHint')) : null,
+        strategy === 'weight' ? h('p', { className: 'ofm_note' }, t('routing.weightHint')) : null,
         h('div', { className: 'ofm_paneltitle' }, t('routing.members'),
           h('span', { className: 'ofm_sec_hint' }, t('routing.memberCount').replace('{n}', String(members.length)))),
         members.length === 0
@@ -14260,6 +17431,11 @@ function compareVersions(a, b) {
               h('span', { className: 'ofm_id', title: eacDisplayName(id) }, eacDisplayName(row?.name ?? id)),
               h('span', { className: 'ofm_tag' }, lanes[row?.channel] ?? ''),
               row?.contextWindow > 0 ? h('span', { className: 'ofm_tag' }, `${t('tag.context')} ${kilo(row.contextWindow)}`) : null,
+              strategy === 'weight' ? h('input', {
+                className: 'ofm_input', type: 'number', min: 0, max: 1000, style: { width: 78 },
+                'aria-label': t('routing.weight'), value: weights[id] ?? 1, disabled: busy,
+                onChange: event => setWeights(current => ({ ...current, [id]: event.target.value })),
+              }) : null,
               miniBtn('↑', () => move(index, -1), { disabled: busy || index === 0, title: t('routing.moveUp') }),
               miniBtn('↓', () => move(index, 1), { disabled: busy || index === members.length - 1, title: t('routing.moveDown') }),
               miniBtn(t('routing.removeMember'), () => setMembers(current => current.filter((_, at) => at !== index)), { danger: true, disabled: busy }))
@@ -14278,7 +17454,10 @@ function compareVersions(a, b) {
           : null,
         h('div', { className: 'ofm_row' },
           h(Button, { kind: 'ghost', disabled: busy, onClick: () => setPicking(value => !value) }, picking ? t('routing.cancel') : t('routing.addMember'))),
-        picking ? h(ModelPicker, { t, models, chosen: members, onPick: id => setMembers(current => [...current, id]) }) : null,
+        picking ? h(ModelPicker, {
+          t, models, chosen: members,
+          onPick: id => setMembers(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]),
+        }) : null,
         h('div', { className: 'ofm_row' },
           h(Button, { kind: 'primary', disabled: busy || maintenance || name.trim() === '' || members.length === 0, onClick: submit }, t('routing.save')),
           h(Button, { kind: 'ghost', disabled: busy, onClick: onCancel }, t('routing.cancel'))),
@@ -14374,11 +17553,19 @@ function compareVersions(a, b) {
         showToast({ title: t('routing.saved'), body: t('routing.savedBody'), holdMs: 3200 })
       }
       const remove = async id => {
-        const answer = await post('/combos', { combos: chains.filter(chain => chain.id !== id) })
-        panel.patch({ combos: answer.combos, paused: answer.paused, usable: answer.usable })
-        panel.reload()
-        setConfirm('')
-        showToast({ title: t('routing.saved'), body: t('routing.savedBody'), holdMs: 3200 })
+        if (ioBusy !== '') return
+        setIoBusy(`remove:${id}`); setIoError('')
+        try {
+          const answer = await post('/combos', { combos: chains.filter(chain => chain.id !== id) })
+          panel.patch({ combos: answer.combos, paused: answer.paused, usable: answer.usable })
+          panel.reload()
+          showToast({ title: t('routing.saved'), body: t('routing.savedBody'), holdMs: 3200 })
+        } catch (failure) {
+          setIoError(String(failure?.message ?? failure))
+        } finally {
+          setIoBusy('')
+          setConfirm('')
+        }
       }
       const exportFile = () => {
         if (ioBusy !== '' || panel.status !== 'ready') return
@@ -14525,10 +17712,12 @@ function compareVersions(a, b) {
         try {
           await post('/settings', patch)
           summary.reload(); stats.reload()
+          return true
         } catch (error) {
           // The route can refuse a patch — a routable forward bind, for one — and a
           // rejection nobody shows is a button that appears to do nothing.
           showToast({ title: t('settings.failed'), body: String(error?.message ?? error), tone: 'warn' })
+          return false
         } finally { setBusy(false) }
       }
       const bench = async model => {
@@ -14596,8 +17785,9 @@ function compareVersions(a, b) {
     // again. Keep the switch: a build without a reachable collector should be
     // able to hide the entry without deleting the implementation.
     const FEEDBACK_ENABLED = true
-    const TABS = ['free', 'guide', 'studio', 'eac', 'channels', 'aggregate', 'workspace', 'extensions', 'saver', 'routing', 'ledger', 'logs', 'gateway', 'upgrade', 'picks']
+    const TABS = ['free', 'guide', 'studio', 'eac', 'channels', 'aggregate', 'workspace', 'agents', 'profiles', 'extensions', 'saver', 'routing', 'quota', 'leaderboard', 'ledger', 'logs', 'gateway', 'upgrade', 'picks']
     if (FEEDBACK_ENABLED) TABS.push('feedback')
+    TABS.push('community')
     const WORKSPACE_CSS = `
       .who{min-width:0}
       .who .name,.nm .n,.lib-path{white-space:normal!important;overflow-wrap:anywhere;overflow:visible!important;text-overflow:clip!important}
@@ -15083,13 +18273,14 @@ function compareVersions(a, b) {
       const [disclaimerOpen, setDisclaimerOpen] = useState(false)
       useEffect(() => {
         let alive = true
-        api('/disclaimer')
+        const loadDisclaimer = () => api('/disclaimer')
           .then(payload => { if (alive) setDisclaimer(payload) })
-          .catch(() => { if (alive) setDisclaimer({ acknowledged: true }) })
+          .catch(() => { if (alive) setDisclaimer({ acknowledged: false, error: true }) })
+        loadDisclaimer()
         return () => { alive = false }
       }, [])
       useEffect(() => {
-        if (disclaimer === undefined) return
+        if (disclaimer === undefined || disclaimer.error === true) return
         if (disclaimer.acknowledged !== true) setDisclaimerOpen(true)
       }, [disclaimer])
       const shellRef = useRef(null)
@@ -15142,34 +18333,43 @@ function compareVersions(a, b) {
       const refresh = () => runCatalog('/refresh')
       const reprobe = () => runCatalog('/reprobe')
 
+      const nativeAccountChannels = (data.nativeChannels ?? []).filter(row => row.kind !== 'tool')
       const tabs = [
         ['free', t('nav.tab.free'), freePoolView(data).total],
         ['guide', t('guide.title'), null],
         ['studio', t('mdl.discovery.studio'), null],
         ['eac', t('nav.tab.eac'), data.catalog.filter(m => m.channel === 'eac').length],
-        ['channels', t('nav.tab.channels'), CHANNEL_PROVIDERS.length],
+        ['channels', t('nav.tab.channels'), CHANNEL_PROVIDERS.length + nativeAccountChannels.length],
         ['aggregate', t('nav.tab.aggregate'), data.catalog.filter(m => m.channel === 'aggregate').length],
         ['workspace', t('nav.tab.workspace'), data.catalog.filter(m => m.channel === 'subscription').length],
+        ['agents', t('nav.tab.agents'), null],
+        ['profiles', t('nav.tab.profiles'), null],
         ['extensions', t('nav.tab.extensions'), (data.extensions?.installed ?? []).length],
         ['saver', t('nav.tab.saver'), null],
         ['routing', t('nav.tab.routing'), data.catalog.filter(m => m.channel === 'combo').length],
+        ['quota', t('nav.tab.quota'), null],
+        ['leaderboard', t('nav.tab.leaderboard'), null],
         ['ledger', t('nav.tab.ledger'), null],
         ['logs', t('nav.tab.logs'), null],
         ['gateway', t('nav.tab.gateway'), null],
         ['upgrade', t('nav.tab.upgrade'), null],
         ['picks', t('nav.tab.picks'), null],
         ...(FEEDBACK_ENABLED ? [['feedback', t('nav.tab.feedback'), null]] : []),
+        ['community', t('nav.tab.community'), null],
       ]
-      /* Five groups, each holding the pages a user reaches together. The first
+      /* Navigation groups, each holding the pages a user reaches together. The first
          group is the models themselves; the rest are the machinery behind them.
          A group is drawn only when it has at least one visible page, so the
          feedback switch never leaves an empty heading behind. */
       const tabGroups = [
         ['models', t('nav.group.models'), ['free', 'guide', 'studio', 'eac', 'workspace']],
-        ['channels', t('nav.group.channels'), ['channels', 'aggregate', 'extensions']],
-        ['tuning', t('nav.group.tuning'), ['saver', 'routing']],
-        ['ops', t('nav.group.ops'), ['ledger', 'logs', 'gateway', 'upgrade']],
-        ['about', t('nav.group.about'), ['picks', 'feedback']],
+        ['channels', t('nav.group.channels'), ['channels', 'aggregate']],
+        ['quota', t('nav.group.quota'), ['quota', 'leaderboard', 'ledger']],
+        ['agent', t('nav.group.agent'), ['agents', 'profiles']],
+        ['tuning', t('nav.group.tuning'), ['saver', 'routing', 'gateway']],
+        ['extensions', t('nav.group.extensions'), ['extensions']],
+        ['ops', t('nav.group.ops'), ['logs', 'upgrade']],
+        ['about', t('nav.group.about'), ['picks', 'feedback', 'community']],
       ]
       const tabCount = Object.fromEntries(tabs.map(([id, , num]) => [id, num]))
       const tabLabel = Object.fromEntries(tabs.map(([id, label]) => [id, label]))
@@ -15180,7 +18380,7 @@ function compareVersions(a, b) {
         }))
         .filter(group => group.items.length > 0)
       const flatIds = groups.flatMap(group => group.items)
-      /* Two rows. The top row is the five groups; the bottom row is every page
+      /* Two rows. The top row is the group list; the bottom row is every page
          of the group the user is in. `groupId` is its own piece of state, so
          the top row can move independently of the page — it only follows `tab`
          when the page itself lands in a different group. */
@@ -15376,6 +18576,13 @@ function compareVersions(a, b) {
         setGroupId(groupOf(id).gid)
         setDockOpen(false)
         setCmdOpen(false)
+        try {
+          requestAnimationFrame(() => {
+            const workspace = document.getElementById('ofm-workspace')
+            workspace?.scrollTo?.({ top: 0, behavior: 'auto' })
+            workspace?.parentElement?.scrollTo?.({ top: 0, behavior: 'auto' })
+          })
+        } catch { /* scrolling is a convenience, never a navigation failure */ }
       }
       const goStudio = page => {
         setStudioPage(page)
@@ -15437,7 +18644,7 @@ function compareVersions(a, b) {
               'data-on': group.gid === activeGroup.gid ? 'true' : 'false',
               'data-current': group.items.includes(tab) ? 'true' : 'false',
               /* The pages this group lists, so a driver can find a page's group
-                 without clicking through all five. */
+                 without clicking through every group. */
               'data-pages': group.items.join(','),
               tabIndex: group.gid === activeGroup.gid ? 0 : -1,
               ref: node => { groupRefs.current[group.gid] = node },
@@ -15562,17 +18769,23 @@ function compareVersions(a, b) {
 
       const page = tab === 'guide' ? h(GuidePage, { t, data, go: jumpTo, goStudio })
         : tab === 'studio' ? h(StudioPage, { t, page: studioPage, go: jumpTo, summary })
+        : tab === 'agents' ? h(StudioPage, { t, page: 'agents', go: jumpTo, summary })
+        : tab === 'profiles' ? h(StudioPage, { t, page: 'library', go: jumpTo, summary })
         : tab === 'workspace'
         ? h(WorkspacePage, { t, summary, section: workspaceSection, onSelect: setWorkspaceSection })        : tab === 'extensions'
           ? h(ExtensionsPage, { t, onChanged: summary.reload })
           : tab === 'channels'
-        ? h(ChannelsPage, { t, ctx, summary })
+        ? h(ChannelsPage, { t, ctx, summary: summary?.data, goStudio, stats: stats?.data ?? stats })
         : tab === 'aggregate'
           ? h(AggregatePage, { t, summary })
           : tab === 'saver'
             ? h(SaverPage, { t })
             : tab === 'routing'
               ? h(RoutingPage, { t })
+              : tab === 'quota'
+                ? h(QuotaPage, { t, ctx })
+              : tab === 'leaderboard'
+                ? h(LeaderboardPage, { t })
               : tab === 'ledger'
                 ? h(LedgerPage, { t, ctx })
                 : tab === 'logs'
@@ -15584,7 +18797,9 @@ function compareVersions(a, b) {
                     : tab === 'picks'
                       ? h(PicksPage, { t, effects })
                     : tab === 'feedback' && FEEDBACK_ENABLED
-                      ? h(FeedbackPage, { t, version: data.version })
+                      ? h(FeedbackPage, { t, version: data.version, onCommunity: () => jumpTo('community') })
+                    : tab === 'community'
+                      ? h(CommunityPage, { t })
                     : tab === 'eac'
                       ? h(EacPage, { t, data, counts, summary, stats, eacAuth, setEacAuth, eacLogin, busy, catalogBusy, apply, bench, benches, refresh, reprobe })
                       : h(FreePage, { t, data, counts, summary, stats, eacAuth, eacLogin, busy, catalogBusy, apply, bench, benches, refresh, reprobe, effects, toggleEffects, go: jumpTo, goStudio })
@@ -15595,10 +18810,14 @@ function compareVersions(a, b) {
         h('footer', { className: 'ofm_shellfoot' },
           h('button', {
             type: 'button', className: 'ofm_linkbtn',
-            onClick: () => setDisclaimerOpen(true),
-          }, t('disclaimer.reopen'))),
+            onClick: () => {
+              if (disclaimer !== undefined && disclaimer.error !== true) { setDisclaimerOpen(true); return }
+              api('/disclaimer').then(payload => { setDisclaimer(payload); setDisclaimerOpen(true) }).catch(() => {})
+            },
+          }, t('disclaimer.reopen')),
+          h('button', { type: 'button', className: 'ofm_linkbtn', onClick: () => jumpTo('community') }, t('nav.tab.community'))),
         cmdPalette,
-        disclaimerOpen && disclaimer !== undefined
+        disclaimerOpen && disclaimer !== undefined && disclaimer.error !== true
           ? h(Disclaimer, { t, copy: disclaimer, onClose: () => setDisclaimerOpen(false) })
           : null)
     }
@@ -15718,6 +18937,10 @@ function compareVersions(a, b) {
               h('div', { className: 'ofm_row' },
                 h(Button, { disabled: busy || catalogBusy, onClick: refresh }, catalogBusy || summary.status === 'loading' ? t('probing') : t('refresh')),
                 h(Button, { disabled: busy || catalogBusy, onClick: reprobe }, t('reprobe')))))),
+        h('div', { className: 'ofm_row ofm_quicknav', 'aria-label': t('nav.quickNav') },
+          h('span', { className: 'ofm_note' }, t('nav.quickNav')),
+          [['quota', 'nav.tab.quota'], ['ledger', 'nav.tab.ledger'], ['routing', 'nav.tab.routing'], ['gateway', 'nav.tab.gateway'], ['agents', 'nav.tab.agents'], ['extensions', 'nav.tab.extensions']].map(([id, key]) =>
+            h('button', { key: id, type: 'button', className: 'ofm_btn ghost', onClick: () => go(id) }, t(key)))),
         h(Section, { title: t('section.models'), hint: t('section.modelsHint') },
           h('div', { className: 'ofm_row' },
             h('div', { className: 'ofm_seg', role: 'group', 'aria-label': t('section.models') },
@@ -15729,7 +18952,7 @@ function compareVersions(a, b) {
             : h('p', { className: 'ofm_note' }, t('loading'))),
         h(Section, { title: t('section.forward'), hint: t('section.forwardHint') }, h(Forward, { settings: data.settings, t, onApply: apply, busy })),
         h(Section, { title: t('section.egress'), hint: t('section.egressHint') }, h(Egress, { settings: data.settings, t, onApply: apply, busy })),
-        h(Section, { title: t('section.laneExits'), hint: t('section.laneExitsHint') }, h(LaneExits, { summary: data, t, onApply: apply, busy })),
+        h(Section, { title: t('section.laneExits'), hint: t('section.laneExitsHint') }, h(LaneExits, { summary: data, t, onApply: apply, busy, reloadSummary: summary.reload })),
         h(Section, { title: t('section.prefs'), hint: t('section.prefsHint') }, h(Preferences, { summary: data, t, onApply: apply, busy, effects, toggleEffects })),
         h(Section, { title: t('section.news'), hint: t('section.newsHint') }, h(NewsPanel, { t })))
     }
@@ -16133,7 +19356,7 @@ function compareVersions(a, b) {
         link.href = url
         link.download = `ofm-extensions-${new Date().toISOString().slice(0, 10)}.json`
         link.click()
-        URL.revokeObjectURL(url)
+        setTimeout(() => URL.revokeObjectURL(url), 10_000)
         showToast({ title: t('ext.exportDone'), holdMs: 6000 })
       }
       /* 迁移助手：按清单逐个重装并恢复配置与启停；一个失败不拖累其余。 */
@@ -16657,12 +19880,9 @@ function compareVersions(a, b) {
     const PAGES = ['ann.performance', 'ann.preamble', 'ann.newlane', 'ann.models', 'ann.steps', 'ann.features', 'ann.updates']
 
     function announcementPortalHost() {
-      let host = document.querySelector('[data-ofm-announcement-root]')
-      if (host === null) {
-        host = document.createElement('div')
-        host.setAttribute('data-ofm-announcement-root', 'true')
-        document.body.appendChild(host)
-      }
+      const host = document.createElement('div')
+      host.setAttribute('data-ofm-announcement-root', 'true')
+      document.body.appendChild(host)
       return host
     }
 
@@ -16678,14 +19898,14 @@ function compareVersions(a, b) {
     function Disclaimer(props) {
       const { t, onClose } = props
       const [busy, setBusy] = useState(false)
+      const [error, setError] = useState('')
       const copy = props.copy
       const dismiss = async () => {
         if (busy) return
         setBusy(true)
-        try { await post('/disclaimer/ack') } catch { /* ack is best effort */ }
-        onClose()
+        try { await post('/disclaimer/ack'); onClose() } catch (reason) { setError(String(reason?.message ?? reason)); setBusy(false) }
       }
-      const host = announcementPortalHost()
+      const [host] = useState(() => announcementPortalHost())
       useEffect(() => () => {
         if (host.parentNode !== null) host.parentNode.removeChild(host)
       }, [host])
@@ -16701,6 +19921,7 @@ function compareVersions(a, b) {
               h('p', null, section.body)))),
           h('div', { className: 'ofm_annfoot' },
             h('span', { className: 'ofm_note' }, t('disclaimer.version').replace('{n}', copy.version)),
+            error ? h('span', { className: 'ofm_note' }, ` · ${t('dash.error')}: ${error}`) : null,
             h('span', { className: 'spacer' }),
             h(Button, { kind: 'primary', disabled: busy, onClick: dismiss }, busy ? t('disclaimer.saving') : copy.accept)))), host)
     }
@@ -16714,7 +19935,7 @@ function compareVersions(a, b) {
          `document.elementFromPoint` over the next-page button returned BODY — the
          dialog could not be clicked at all. The full-viewport scrim already
          swallows every pointer event aimed at the app behind it. */
-      const host = acknowledged ? null : announcementPortalHost()
+      const [host] = useState(() => (acknowledged ? null : announcementPortalHost()))
       useEffect(() => () => {
         if (host && host.parentNode !== null) host.parentNode.removeChild(host)
       }, [host])
@@ -17114,7 +20335,7 @@ function compareVersions(a, b) {
     exports.inject = inject
     exports.name = 'our-free-model'
     // Headless test seams use the same stub React as scripts/client-lint.mjs.
-    exports.__test = { parseSafeHtml, safeUrl, sanitizeStyle, htmlToDom, buildHeatCells, Heatmap, ChannelsPage, SubagentAllowlistTools, UpgradePanel, useEacLogin, EacAuth, PicksPage, RecoCard, FeedbackPage, DICT, useChannelRpc, Shell, SubscriptionsPage, Disclaimer, OptionalWorkbenchPanel, NativeExtensionPagesPanel, CSS, reloadNoticePlan, announceReloadNotice, LaneLockBanner, Switch, ChannelCard, ago, until, showUpdateToast, showUpdatePrompt, updatePromptDue, dismissUpdatePrompt }
+    exports.__test = { parseSafeHtml, safeUrl, sanitizeStyle, htmlToDom, buildHeatCells, Heatmap, ChannelsPage, LeaderboardPage, SubagentAllowlistTools, UpgradePanel, useEacLogin, EacAuth, PicksPage, RecoCard, FeedbackPage, DICT, useChannelRpc, Shell, SubscriptionsPage, Disclaimer, OptionalWorkbenchPanel, NativeExtensionPagesPanel, CSS, reloadNoticePlan, announceReloadNotice, LaneLockBanner, Switch, ChannelCard, ago, until, showUpdateToast, showUpdatePrompt, updatePromptDue, dismissUpdatePrompt }
     return module.exports
   },
 })

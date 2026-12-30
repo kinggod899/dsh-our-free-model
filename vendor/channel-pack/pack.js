@@ -39325,7 +39325,7 @@ function registerQoderLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/trae-port-support.ts
-// 本地移植支撑：由 ofm 3.2.4 上游 vendor 依赖链中抽出，供 TRAE 模块使用。
+// 本地移植支撑：由 ofm 3.2.9 上游 vendor 依赖链中抽出，供 TRAE 模块使用。
 var QUOTA_FALLBACK_MS = 36e5;
 var RATE_FALLBACK_MS = 6e4;
 var RACCOON_CAP_MS = 15 * RATE_FALLBACK_MS;
@@ -39386,7 +39386,7 @@ function queueNodes(body) {
   }
   return nodes;
 }
-// TRAE 私有排队解析：与上游 3.2.4 model-queue.ts 逐字等价。
+// TRAE 私有排队解析：与上游 3.2.9 model-queue.ts 逐字等价。
 // 本地 2.5.6 的 parseQueueError/queueDelayMs 少遍历 error/response 两个 key，
 // 且上限是 10s（上游 30min）。throwIfModelQueued 只有 TRAE 调用，
 // 所以给它私有副本，不动其余 11 个渠道共享的排队逻辑。
@@ -39560,10 +39560,10 @@ async function withCredentialWriteLock(store2, ref, action) {
 
 
 // vendor/channel-pack/src/trae-adapter.ts
-import { LlmError as LlmError8 } from "@deepseek-ai/dsh-llm";
 
 
 // vendor/channel-pack/src/trae-errors.ts
+var TRAE_EDGE_BLOCKED_STATUS = 444;
 function traeEmbeddedClientStatus(message) {
   if (/\bEntryTooBig\b|request entity too large|payload too large/i.test(message)) return 413;
   let first;
@@ -39609,10 +39609,19 @@ function textBusinessCode(text) {
   for (const match of text.trim().matchAll(pattern)) codes.add(Number(match[1]));
   return TRAE_REFUSALS.find((code) => codes.has(code));
 }
+function traeBusinessCode({ code, message = "" }) {
+  return code !== void 0 && TRAE_REFUSALS.includes(code) ? code : textBusinessCode(message);
+}
+var TRAE_ACCESS_REJECTED = /\baccess_rejected\b/i;
+function isTraeAccessRejected({ code, message = "" }) {
+  return TRAE_ACCESS_REJECTED.test(message) || traeBusinessCode({ code, message }) === 4011 && /\bU002\b/i.test(message);
+}
 function classifyTraeFields(status, { code, message = "" }) {
   const embedded = traeEmbeddedClientStatus(message);
   if (status === 413 || status < 500 && (embedded === 413 || code === 413)) return "body-too-large";
-  const businessCode = code !== void 0 && TRAE_REFUSALS.includes(code) ? code : textBusinessCode(message);
+  if (status === TRAE_EDGE_BLOCKED_STATUS || embedded === TRAE_EDGE_BLOCKED_STATUS) return "edge-blocked";
+  if (isTraeAccessRejected({ code, message })) return "access-rejected";
+  const businessCode = traeBusinessCode({ code, message });
   if (businessCode === 1005) return "hard-plan";
   if (businessCode === 4008) return "quota-exceeded";
   if (businessCode === 4011) return "identity";
@@ -39628,7 +39637,7 @@ function classifyTraeError(status, body) {
   return classifyTraeFields(status, parseTraeErrorBody(body));
 }
 function shouldRotateTraeAccount(kind) {
-  return kind !== "none" && kind !== "hard-plan" && kind !== "body-too-large";
+  return kind !== "none" && kind !== "hard-plan" && kind !== "body-too-large" && kind !== "edge-blocked" && kind !== "access-rejected";
 }
 function recordsTraeRateLimit(kind) {
   return kind === "identity" || kind === "soft-rate" || kind === "not-found" || kind === "quota-exceeded";
@@ -39642,10 +39651,47 @@ function isTraeTerminalError(kind) {
 
 
 // vendor/channel-pack/src/trae-product.ts
+import { isIP } from "node:net";
 var TRAE_AGENT_HOST = "https://trae-api-cn.mchost.guru";
+function traeUploadUrl(host, uri) {
+  try {
+    const absolute = /^https:\/\//i.test(uri);
+    const base = absolute ? "" : /^(?:https:\/\/)?([a-z0-9.-]+(?::443)?)\/?$/i.exec(host)?.[1];
+    if (!absolute && (!base || /^[a-z][\w+.-]*:/i.test(uri))) throw new Error();
+    const target = absolute ? uri : "https://" + base + "/" + uri.replace(/^\//, "");
+    if (/[\s\x00-\x1f\x7f\\#]/u.test(target)) throw new Error();
+    const path2 = /^https:\/\/[a-z0-9.-]+(?::443)?(\/[^?]*)/i.exec(target)?.[1];
+    if (!path2) throw new Error();
+    for (const segment of path2.slice(1).split("/")) {
+      const part = decodeURIComponent(segment);
+      if (!part || part === "." || part === ".." || /[/\\\x00-\x1f\x7f]|%(?:25|2e|2f|5c)/i.test(part)) throw new Error();
+    }
+    const url = new URL(target);
+    const name2 = url.hostname;
+    if (url.protocol !== "https:" || url.port || url.username || url.password || isIP(name2) || name2.length > 253 || !name2.includes(".") || /\.(?:localhost|local|localdomain|internal|lan|home|corp|test|invalid|onion|arpa|example)$/.test(name2) || name2.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) throw new Error();
+    return url.href;
+  } catch {
+  }
+  throw new Error("trae: untrusted image upload URL");
+}
+var TRAE_CATALOG_HOST = "https://api5-normal.mchost.guru";
+var TRAE_APP_VERSION = "3.4.38";
+var TRAE_APP_VERSION_CODE = "20261124";
+var TRAE_PACKAGE_TYPE = "stable_cn";
+var TRAE_MARKET_VSCODE_VERSION = "1.107.1";
+var TRAE_LSCBD_AID = "787976";
+var TRAE_LSCBD_PLATFORM = "windows";
 var TRAE_UG_HOST = "https://api.trae.cn";
 var TRAE_OAUTH_HOST = "https://api.trae.com.cn";
 var TRAE_CONSOLE_HOST = "https://www.trae.cn";
+function envValue(name2, fallback) {
+  const raw = process.env[name2];
+  const value = typeof raw === "string" ? raw.trim() : "";
+  return value.length > 0 ? value : fallback;
+}
+function envHost(name2, fallback) {
+  return envValue(name2, fallback).replace(/\/+$/, "");
+}
 var TRAE_FALLBACK_MODELS = [
   { id: "qwen4-max", name: "Qwen4-Max (Pro+)", requiredPlan: "pro-plus" },
   { id: "qwen3.8-max", name: "Qwen3.8-Max" },
@@ -39654,15 +39700,37 @@ var TRAE_FALLBACK_MODELS = [
   { id: "glm-5.3", name: "GLM-5.3" },
   { id: "glm-5.3-flash", name: "GLM-5.3-Flash" },
   { id: "kimi-k3.1-pro", name: "Kimi-K3.1-Pro" },
-  { id: "kimi-k3.1-highspeed", name: "Kimi-K3.1-Highspeed" },
+  /**
+   * 上游把这个变体叫 `kimi-k3.1-pro-highspeed`；`kimi-k3.1-highspeed` 不在
+   * 任何通道的名册里，发出去会得到 `4001 config item is empty`。
+   */
+  { id: "kimi-k3.1-pro-highspeed", name: "Kimi-K3.1-Highspeed" },
   { id: "kimi-k2.8-preview", name: "Kimi-K2.8-Preview" },
   { id: "mimo-v2.6-pro", name: "MiMo-V2.6-Pro" },
   { id: "mimo-v2.6-flash", name: "MiMo-V2.6-Flash" },
   { id: "minimax-m3.1-flash", name: "MiniMax-M3.1-Flash" },
-  { id: "step-5", name: "Step-5" },
   { id: "step-5-preview", name: "Step-5-Preview" },
-  { id: "DeepSeek-V4.1-Flash-1017", name: "DeepSeek-V4.1-Flash-1017" },
-  { id: "DeepSeek-V4.1-Flash", name: "DeepSeek-V4.1-Flash" },
+  /**
+   * 兜底表的 `id` 会被当作上游 `config_name` 直接发出去（见
+   * `trae-adapter.ts` 的 `bodyObj.config_name`），所以它必须是**上游名册里的
+   * config_name**，不能是 `display_config.display_name`。
+   *
+   * 上游 `solo_agent` 名册里这两个模型是：
+   *
+   * ```jsonc
+   * { "config_name": "deepseek-v4.1-flash-1214", "display_config": { "display_name": "DeepSeek-V4.1-Flash-1214" } }
+   * { "config_name": "deepseek-v4.1-flash",     "display_config": { "display_name": "DeepSeek-V4.1-Flash" } }
+   * ```
+   *
+   * 写成显示名时，请求会带着 `ConfigName: "DeepSeek-V4.1-Flash"` 发出，上游
+   * 回答 `4001 config item is empty for config opt: {..., "ConfigName":
+   * "DeepSeek-V4.1-Flash", ...}` —— 一个看起来像「模型不被支持」、实际是
+   * 「模型名写错了」的错误。
+   *
+   * `step-5` 已从上游所有通道下架（只剩 `step-5-preview`），一并移除。
+   */
+  { id: "deepseek-v4.1-flash-1214", name: "DeepSeek-V4.1-Flash-1214" },
+  { id: "deepseek-v4.1-flash", name: "DeepSeek-V4.1-Flash" },
   { id: "DeepSeek-V4-Flash-Official", name: "DeepSeek V4 Flash Official", contextWindow: 2e5 },
   { id: "Doubao-Seed-2.1-Pro", name: "Doubao Seed 2.1 Pro", contextWindow: 2e5 },
   { id: "seed-code-pro-0430", name: "Seed Code Pro 0430", contextWindow: 2e5 },
@@ -39728,6 +39796,15 @@ function isTruthyFlag(raw) {
   const value = raw.trim().toLowerCase();
   return value === "1" || value === "true" || value === "yes";
 }
+function isTraeAgentV3Enabled() {
+  return isTruthyFlag(process.env.DSH_TRAE_AGENT_V3);
+}
+function isTraeAgentV5Enabled() {
+  return isTruthyFlag(process.env.DSH_TRAE_AGENT_V5);
+}
+function isTraeAgentIncrementalEnabled() {
+  return isTruthyFlag(process.env.DSH_TRAE_AGENT_INCREMENTAL);
+}
 function resolveMaxModeModels(raw) {
   if (raw === void 0) return void 0;
   const parsed = raw.split(",").map((item) => item.trim()).filter((item) => item.length > 0);
@@ -39737,28 +39814,73 @@ var TRAE = {
   id: "trae",
   displayName: "TRAE (\u5B57\u8282)",
   agentHost: TRAE_AGENT_HOST,
+  catalogHost: envHost("DSH_TRAE_CATALOG_HOST", TRAE_CATALOG_HOST),
   ugHost: TRAE_UG_HOST,
   oauthHost: TRAE_OAUTH_HOST,
   consoleHost: TRAE_CONSOLE_HOST,
   clientId: "en1oxy7wnw8j9n",
   appId: "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8",
-  ideVersion: "0.1.52",
-  ideVersionCode: "20260811",
-  deviceBrand: "Apple",
-  osVersion: "macOS 15.7.4",
-  deviceCpu: "Apple",
-  deviceType: "macos",
+  ideVersion: TRAE_APP_VERSION,
+  /**
+   * IDE 版本号代码（上游按这个数值**选模型名册**）。
+   *
+   * 上游不是返回一份固定目录，而是按 `X-Ide-Version-Code` 的值返回**不同的
+   * 名册**。同一凭据、同一请求体，只改这一个头（实测，CN 消费网关
+   * `POST /api/ide/v1/batch_get_detail_param`）：
+   *
+   * | version code | 唯一 config_name 数 |
+   * | --- | --- |
+   * | `20260811`（本值之前） | 118 |
+   * | `20261124` | 126 |
+   * | `20261217` | 126 |
+   *
+   * `20261124` 起新增 8 个 config，且**旧值独有的是严格子集**（升级安全）：
+   *
+   * ```
+   * seed-code-20b-1210                [solo_agent]
+   * search_agent_dpsk_v4.1_flash      [solo_agent]
+   * Kuka-T                            [solo_agent, solo_agent_remote]
+   * deepseek-v4.1-flash-350K          [solo_agent]
+   * deepseek-v4.1-flash-400K          [solo_agent]
+   * deepseek-v4.1-flash-450K          [solo_agent]
+   * deepseek-v4.1-flash-500K          [solo_agent]
+   * glm-5.3_advisor                   [solo_agent, solo_agent_remote]
+   * ```
+   *
+   * 按通道的 config 数：`solo_agent` 78 → 88，`solo_agent_remote` 78 → 82。
+   *
+   * 3.4.38 官方客户端发送的组合是 `ideVersion=3.4.38` +
+   * `ideVersionCode=20261124`；本配置两者一起对齐（issue #1460）。
+   * 历史实现只把版本码提到 `20261124`、版本仍为 `0.1.52`，虽然目录可用，
+   * 但请求身份不是官方形态。
+   */
+  ideVersionCode: TRAE_APP_VERSION_CODE,
+  // Windows/Intel 设备档案；可用 DSH_TRAE_DEVICE_* 覆盖为宿主真实值。
+  // 不把抓包者的笔记本型号写死成唯一档案。
+  deviceBrand: envValue("DSH_TRAE_DEVICE_BRAND", "Default string"),
+  osVersion: envValue("DSH_TRAE_OS_VERSION", "Windows 11"),
+  deviceCpu: envValue("DSH_TRAE_DEVICE_CPU", "Intel"),
+  deviceType: envValue("DSH_TRAE_DEVICE_TYPE", "windows"),
   function: "solo_work_lite",
   channels: TRAE_CHANNELS,
   fallbackMaxOutputTokens: 32e3,
   get maxMode() {
     return isTruthyFlag(process.env.DSH_TRAE_MAX_MODE);
   },
+  get agentV3() {
+    return isTraeAgentV3Enabled();
+  },
+  get agentV5() {
+    return isTraeAgentV5Enabled();
+  },
+  get agentIncremental() {
+    return isTraeAgentIncrementalEnabled();
+  },
   maxModeModels: resolveMaxModeModels(process.env.DSH_TRAE_MAX_MODELS),
   hideInternalModels: isTruthyFlag(process.env.DSH_TRAE_HIDE_INTERNAL),
   pluginVersion: "2.3.62834",
   defaultCredentialRef: "TRAE_ACCESS_TOKEN",
-  userAgent: "Trae/0.1.52",
+  userAgent: "TraeClient/TTNet",
   // 网关按请求体体积设限（≈30 MB 回流内 413 EntryTooBig，#1055），原图截图会很快
   // 填满；按体积受限车道的档位缩图。只限单张大小，请求总量仍由宿主负责。
   imagePixelBudget: DEFAULT_IMAGE_PIXEL_BUDGET,
@@ -39770,9 +39892,41 @@ var TRAE = {
 // vendor/channel-pack/src/trae.ts
 var TRAE_CHAT_PATH = "/api/agent/v3/llm_utils_chat";
 var TRAE_RAW_CHAT_PATH = "/api/ide/v2/llm_raw_chat";
-var TRAE_RAW_IDE_VERSION = "3.4.28";
-var TRAE_RAW_IDE_VERSION_CODE = "20261130";
+var TRAE_RAW_IDE_VERSION = "3.4.38";
+var TRAE_RAW_IDE_VERSION_CODE = "20261124";
 var TRAE_BATCH_MODELS_PATH = "/api/ide/v1/batch_get_detail_param";
+var TRAE_CATALOG_FUNCTIONS = [
+  "personal_assistant",
+  "assistant",
+  "solo_agent",
+  "solo_agent_lite",
+  "solo_coder",
+  "solo_agent_remote",
+  "solo_work_lite",
+  "solo_work_remote",
+  "solo_design_lite",
+  "solo_design_remote",
+  "builder"
+];
+var TRAE_CATALOG_ACCESS_TYPE = 1;
+function traeCatalogRequestBody() {
+  return {
+    functions: [...TRAE_CATALOG_FUNCTIONS],
+    agent_type: "",
+    current_config_info: { config_name: "", is_custom_model: false },
+    mode_type: 0,
+    access_type: TRAE_CATALOG_ACCESS_TYPE,
+    ab_force_vids: "",
+    ab_autotest_advanced_mode: 0
+  };
+}
+var TRAE_CATALOG_REFERER = "https://trae-api-cn.mchost.guru/api/ide/v1/batch_get_detail_param";
+var TRAE_CHAT_REFERER = "https://www.trae.cn/";
+function traeCatalogHosts(product) {
+  const primary = (product.catalogHost ?? product.agentHost).replace(/\/+$/, "");
+  const fallback = product.agentHost.replace(/\/+$/, "");
+  return primary === fallback ? [primary] : [primary, fallback];
+}
 var TRAE_EXCHANGE_PATH = "/cloudide/api/v3/trae/oauth/ExchangeToken";
 var TRAE_USER_INFO_PATH = "/cloudide/api/v3/trae/GetUserInfo";
 var TRAE_CHECKIN_STATUS_PATH = "/trae/api/v2/ug/checkin_credits/status";
@@ -39780,7 +39934,7 @@ var TRAE_CHECKIN_CLAIM_PATH = "/trae/api/v2/ug/checkin_credits/claim";
 var TRAE_ENT_USAGE_PATH = "/trae/api/v2/pay/ide_user_ent_usage";
 var TRAE_REQUEST_TIMEOUT_MS = 3e4;
 var TRAE_LOGIN_TIMEOUT_MS = 10 * 60 * 1e3;
-var TRAE_REQ_SOURCE = 2;
+var TRAE_REQ_SOURCE = 1;
 function traeCredentialExpiresAtMs(credential) {
   const raw = credential.expires_at;
   if (typeof raw === "string" && raw.length > 0) {
@@ -39800,46 +39954,80 @@ function isTraeExpired(credential) {
 function isTraeRefreshable(credential) {
   return typeof credential.refresh_token === "string" && credential.refresh_token.length > 0;
 }
-function traeSOLOHeaders(credential, product, stream, machineIdGeneration = 0) {
-  const headers = {
+function traeTraceHeaders() {
+  const trace = randomBytes4(16).toString("hex");
+  const span = randomBytes4(8).toString("hex");
+  return {
+    "X-Tt-Trace-Id": `00-${trace}-${span}-01`,
+    Traceparent: `00-${trace}-${span}-01`,
+    "X-Custom-Trace-Id": trace,
+    "X-Flow-Traceparent": `04-${trace}-${randomBytes4(8).toString("hex")}-01`,
+    "X-Helios": randomBytes4(16).toString("hex"),
+    "X-Medusa": randomBytes4(16).toString("hex"),
+    "X-Neptune": randomBytes4(16).toString("hex")
+  };
+}
+function traeTtnetHeaders() {
+  const trace = randomBytes4(16).toString("hex");
+  return {
+    "X-Tt-Trace-Id": `00-${trace}-${randomBytes4(8).toString("hex")}-01`,
+    "X-Helios": randomBytes4(16).toString("hex"),
+    "X-Medusa": randomBytes4(16).toString("hex"),
+    "X-Neptune": randomBytes4(16).toString("hex")
+  };
+}
+function traeSOLOHeaders(credential, product, stream, machineIdGeneration = 0, referer = TRAE_CHAT_REFERER) {
+  return {
     "Content-Type": "application/json",
     Accept: stream ? "text/event-stream" : "application/json",
+    "Accept-Encoding": "gzip, deflate, br, zstd",
     "User-Agent": product.userAgent,
     Authorization: `Cloud-IDE-JWT ${credential.access_token}`,
     "X-Ide-Token": credential.access_token,
     "X-App-Id": product.appId,
-    "X-App-Version": "default",
+    "X-App-Version": product.ideVersion,
+    "App-Version": product.ideVersion,
+    "X-App-Version-Code": product.ideVersionCode,
     "X-Ide-Version": product.ideVersion,
     "X-Ide-Version-Code": product.ideVersionCode,
-    "X-App-Version-Code": product.ideVersionCode,
     "X-Ide-Version-Type": "stable",
+    "Package-Type": TRAE_PACKAGE_TYPE,
+    "X-Bridge-Transport": "aha",
+    "X-Harness": "1",
+    "X-Agent-Host-Type": "0",
+    "X-Lgw-Req-Sdk-Type": "3",
+    "X-Lscbd-Aid": TRAE_LSCBD_AID,
+    "X-Lscbd-Platform": TRAE_LSCBD_PLATFORM,
     "X-Device-Cpu": product.deviceCpu,
     "X-Device-Type": product.deviceType,
     "X-OS-Version": product.osVersion,
     "X-Device-Brand": product.deviceBrand,
+    "X-Machine-Id": deriveRotatingMachineId(traeChatMachineId(credential), machineIdGeneration),
+    "X-Device-Id": traeChatDeviceId(credential),
     "Request-Traffic-Type": "prod",
     "X-Plugin-Channel": "icube-ai",
     "X-User-Region": "CN",
-    "X-Request-ID": uuidV4()
+    "X-Request-ID": `req_${randomUUID3()}`,
+    Referer: referer,
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "cross-site",
+    ...traeTraceHeaders()
   };
-  headers["X-Machine-Id"] = deriveRotatingMachineId(traeChatMachineId(credential), machineIdGeneration);
-  headers["X-Device-Id"] = traeChatDeviceId(credential);
-  return headers;
 }
 function traeRawChatHeaders(credential, product, channel, machineIdGeneration = 0) {
   const base = traeSOLOHeaders(credential, product, true, machineIdGeneration);
-  const trace = randomBytes4(16).toString("hex");
   return {
     ...base,
+    "X-App-Version": TRAE_RAW_IDE_VERSION,
+    "App-Version": TRAE_RAW_IDE_VERSION,
     "X-Ide-Version": TRAE_RAW_IDE_VERSION,
     "X-Ide-Version-Code": TRAE_RAW_IDE_VERSION_CODE,
     "X-App-Version-Code": TRAE_RAW_IDE_VERSION_CODE,
     "X-Plugin-Channel": "desktop",
     "X-App-Function": channel,
     "X-Ide-Function": channel,
-    "X-Request-Id": randomUUID3(),
-    "X-Custom-Trace-Id": trace,
-    "X-Flow-Traceparent": `04-${trace}-${randomBytes4(8).toString("hex")}-01`
+    "X-Request-ID": `req_${randomUUID3()}`
   };
 }
 var TRAE_CHAT_DEVICE_ID_PATTERN = /^\d{15}$/;
@@ -39853,6 +40041,14 @@ function traeChatMachineId(credential) {
   if (/^[0-9a-f]{64}$/.test(raw)) return raw;
   return createHash5("sha256").update(`trae-chat-machine:${traeChatIdentitySeed(credential)}`, "utf8").digest("hex");
 }
+function traeVscodeSessionId(userId) {
+  return createHash5("sha256").update(`trae-vscode-session:${userId}`, "utf8").digest("hex");
+}
+function traeMarketUserId(userId) {
+  const hex = createHash5("sha256").update(`trae-market-user:${userId}`, "utf8").digest("hex");
+  const variant = (parseInt(hex[16], 16) & 3 | 8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 function traeChatIdentitySeed(credential) {
   const uid = typeof credential.uid === "string" ? credential.uid.trim() : "";
   if (uid.length > 0) return uid;
@@ -39861,14 +40057,34 @@ function traeChatIdentitySeed(credential) {
   return JSON.stringify([machineId, deviceId]);
 }
 function traeCheckinHeaders(credential, product, userId) {
+  const identity = userId.length > 0 ? userId : traeChatIdentitySeed(credential);
   return {
-    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip, deflate, br, zstd",
+    "Accept-Language": "zh-CN",
+    "App-Version": product.ideVersion,
     Authorization: `Cloud-IDE-JWT ${credential.access_token}`,
-    "X-Device-Id": deriveDeviceId15(userId),
+    "Content-Type": "application/json",
+    "Package-Type": TRAE_PACKAGE_TYPE,
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "cross-site",
+    "User-Agent": `VSCode ${TRAE_MARKET_VSCODE_VERSION} (Trae CN)`,
+    "Vscode-Sessionid": traeVscodeSessionId(identity),
     "X-App-Version": product.ideVersion,
     "X-Device-Brand": product.deviceBrand,
+    "X-Device-Cpu": product.deviceCpu,
+    "X-Device-Id": deriveDeviceId15(identity),
     "X-Device-Type": product.deviceType,
-    "X-OS-Version": product.osVersion
+    "X-Lgw-Req-Sdk-Type": "3",
+    "X-Lscbd-Aid": TRAE_LSCBD_AID,
+    "X-Lscbd-Platform": TRAE_LSCBD_PLATFORM,
+    "X-Machine-Id": traeChatMachineId(credential),
+    "X-Market-Client-Id": `VSCode ${TRAE_MARKET_VSCODE_VERSION}`,
+    "X-Market-User-Id": traeMarketUserId(identity),
+    "X-OS-Version": product.osVersion,
+    "X-Request-Id": randomUUID3(),
+    "X-User-Region": "CN",
+    ...traeTtnetHeaders()
   };
 }
 function deriveDeviceId15(userId) {
@@ -39899,12 +40115,6 @@ function seededDigits(n, seed, salt) {
   const bs = seededStream(seed, salt, n);
   return bs.map((b) => (b % 10).toString()).join("");
 }
-function uuidV4() {
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0;
-    return (c === "x" ? r : r & 3 | 8).toString(16);
-  });
-}
 function traeOAuthHeaders(product) {
   return {
     "Content-Type": "application/json",
@@ -39916,31 +40126,31 @@ function parseTraeExchangeResponse(data) {
   const result = data.Result ?? data.result ?? data;
   if (typeof result !== "object" || result === null) return void 0;
   const r = result;
-  const accessToken = readStringField2_trae324(r, "Token") || readStringField2_trae324(r, "token") || readStringField2_trae324(r, "accessToken");
-  const refreshToken = readStringField2_trae324(r, "RefreshToken") || readStringField2_trae324(r, "refreshToken");
+  const accessToken = readStringField2_trae329(r, "Token") || readStringField2_trae329(r, "token") || readStringField2_trae329(r, "accessToken");
+  const refreshToken = readStringField2_trae329(r, "RefreshToken") || readStringField2_trae329(r, "refreshToken");
   if (accessToken.length === 0) return void 0;
   return {
     accessToken,
     refreshToken,
-    tokenExpireAt: readNumberField2_trae324(r, "TokenExpireAt") ?? readNumberField2_trae324(r, "tokenExpireAt") ?? 0,
-    tokenExpireDuration: readNumberField2_trae324(r, "TokenExpireDuration") ?? readNumberField2_trae324(r, "tokenExpireDuration") ?? 0,
-    refreshExpireAt: readNumberField2_trae324(r, "RefreshExpireAt") ?? readNumberField2_trae324(r, "refreshExpireAt") ?? 0
+    tokenExpireAt: readNumberField2_trae329(r, "TokenExpireAt") ?? readNumberField2_trae329(r, "tokenExpireAt") ?? 0,
+    tokenExpireDuration: readNumberField2_trae329(r, "TokenExpireDuration") ?? readNumberField2_trae329(r, "tokenExpireDuration") ?? 0,
+    refreshExpireAt: readNumberField2_trae329(r, "RefreshExpireAt") ?? readNumberField2_trae329(r, "refreshExpireAt") ?? 0
   };
 }
 function parseTraeUserInfoResponse(data) {
   const result = data.Result ?? data.result;
   if (typeof result !== "object" || result === null) return void 0;
   const r = result;
-  const uid = readStringField2_trae324(r, "UserID") || readStringField2_trae324(r, "userId") || readStringField2_trae324(r, "uid");
+  const uid = readStringField2_trae329(r, "UserID") || readStringField2_trae329(r, "userId") || readStringField2_trae329(r, "uid");
   if (uid.length === 0) return void 0;
   return {
     uid,
-    screenName: readStringField2_trae324(r, "ScreenName") || readStringField2_trae324(r, "screenName") || uid,
-    enterpriseId: readStringField2_trae324(r, "EnterpriseID") || readStringField2_trae324(r, "enterpriseId") || "",
+    screenName: readStringField2_trae329(r, "ScreenName") || readStringField2_trae329(r, "screenName") || uid,
+    enterpriseId: readStringField2_trae329(r, "EnterpriseID") || readStringField2_trae329(r, "enterpriseId") || "",
     // ⚠️ 字段名是 **NonPlainTextMobile / NonPlainTextEmail**（不是 Mobile /
     // Phone / Email）—— 实测 `GetUserInfo` 只下发这两个脱敏形态。
-    phone: readStringField2_trae324(r, "NonPlainTextMobile") || readStringField2_trae324(r, "nonPlainTextMobile"),
-    email: readStringField2_trae324(r, "NonPlainTextEmail") || readStringField2_trae324(r, "nonPlainTextEmail")
+    phone: readStringField2_trae329(r, "NonPlainTextMobile") || readStringField2_trae329(r, "nonPlainTextMobile"),
+    email: readStringField2_trae329(r, "NonPlainTextEmail") || readStringField2_trae329(r, "nonPlainTextEmail")
   };
 }
 function buildTraeCredential(exchange, userInfo, session, nowMs = Date.now()) {
@@ -40021,21 +40231,21 @@ function readContextWindowField(entry) {
   const raw = entry.context_window_tokens ?? entry.ContextWindowTokens;
   if (typeof raw !== "object" || raw === null) return void 0;
   const record = raw;
-  const value = readNumberField2_trae324(record, "dev") ?? readNumberField2_trae324(record, "Dev") ?? readNumberField2_trae324(record, "max") ?? readNumberField2_trae324(record, "Max");
+  const value = readNumberField2_trae329(record, "dev") ?? readNumberField2_trae329(record, "Dev") ?? readNumberField2_trae329(record, "max") ?? readNumberField2_trae329(record, "Max");
   return value !== void 0 && value > 0 ? Math.trunc(value) : void 0;
 }
 function readMaxContextWindowField(entry) {
   const raw = entry.context_window_tokens ?? entry.ContextWindowTokens;
   if (typeof raw !== "object" || raw === null) return void 0;
   const record = raw;
-  const value = readNumberField2_trae324(record, "max") ?? readNumberField2_trae324(record, "Max");
+  const value = readNumberField2_trae329(record, "max") ?? readNumberField2_trae329(record, "Max");
   return value !== void 0 && value > 0 ? Math.trunc(value) : void 0;
 }
 function readModelDetails(entry) {
   const list = entry.model_detail_list ?? entry.ModelDetailList;
   const details = (Array.isArray(list) ? list : []).filter((row) => typeof row === "object" && row !== null).map((row) => {
     const name2 = row.model_name ?? row.ModelName;
-    const value = readNumberField2_trae324(row, "max_tokens") ?? readNumberField2_trae324(row, "MaxTokens");
+    const value = readNumberField2_trae329(row, "max_tokens") ?? readNumberField2_trae329(row, "MaxTokens");
     return {
       name: typeof name2 === "string" ? name2.trim() : "",
       tokens: value !== void 0 && Number.isSafeInteger(value) && value > 0 ? value : void 0
@@ -40063,12 +40273,12 @@ function readReasoningEffortConfig(entry) {
         options.push(item.trim());
       } else if (typeof item === "object" && item !== null) {
         const obj = item;
-        const wire = readStringField2_trae324(obj, "openclawLevel") || readStringField2_trae324(obj, "level") || readStringField2_trae324(obj, "Level");
+        const wire = readStringField2_trae329(obj, "openclawLevel") || readStringField2_trae329(obj, "level") || readStringField2_trae329(obj, "Level");
         if (wire.trim().length > 0) options.push(wire.trim());
       }
     }
   }
-  const defaultLevel = readStringField2_trae324(record, "default_level") || readStringField2_trae324(record, "DefaultLevel");
+  const defaultLevel = readStringField2_trae329(record, "default_level") || readStringField2_trae329(record, "DefaultLevel");
   const supportThinking = readBooleanField(record, "support_thinking") ?? readBooleanField(record, "SupportThinking");
   if (options.length === 0 && defaultLevel.length === 0 && supportThinking === void 0) {
     return void 0;
@@ -40090,7 +40300,7 @@ function readConsumptionRate(entry) {
   if (readBooleanField(rateRecord, "enable") === false) return void 0;
   const data = rateRecord.data ?? rateRecord.Data;
   if (typeof data !== "object" || data === null) return void 0;
-  const value = readNumberField2_trae324(data, "rate");
+  const value = readNumberField2_trae329(data, "rate");
   return value !== void 0 && value >= 0 ? value : void 0;
 }
 function readActivityDiscount(entry, nowSec = Math.floor(Date.now() / 1e3)) {
@@ -40108,16 +40318,16 @@ function readActivityDiscount(entry, nowSec = Math.floor(Date.now() / 1e3)) {
   const current = dataRecord.current ?? dataRecord.Current;
   if (typeof current !== "object" || current === null) return void 0;
   const currentRecord = current;
-  const type = (readStringField2_trae324(currentRecord, "discount_type") || readStringField2_trae324(currentRecord, "discountType")).trim().toLowerCase();
+  const type = (readStringField2_trae329(currentRecord, "discount_type") || readStringField2_trae329(currentRecord, "discountType")).trim().toLowerCase();
   if (type.length === 0 || type === "none") return void 0;
-  const before = readNumberField2_trae324(currentRecord, "before_consumption_rate") ?? readNumberField2_trae324(currentRecord, "beforeConsumptionRate");
-  const after = readNumberField2_trae324(currentRecord, "consumption_rate") ?? readNumberField2_trae324(currentRecord, "consumptionRate");
+  const before = readNumberField2_trae329(currentRecord, "before_consumption_rate") ?? readNumberField2_trae329(currentRecord, "beforeConsumptionRate");
+  const after = readNumberField2_trae329(currentRecord, "consumption_rate") ?? readNumberField2_trae329(currentRecord, "consumptionRate");
   if (before === void 0 || before <= 0) return void 0;
   if (after !== void 0 && before <= after) return void 0;
   let endsAtSec;
   for (const value of Object.values(dataRecord)) {
     if (typeof value !== "object" || value === null) continue;
-    const end = readNumberField2_trae324(value, "end_at") ?? readNumberField2_trae324(value, "endAt");
+    const end = readNumberField2_trae329(value, "end_at") ?? readNumberField2_trae329(value, "endAt");
     if (end !== void 0 && end > 0) {
       endsAtSec = end;
       break;
@@ -40167,16 +40377,16 @@ function traeRouteDetail(model, max = false) {
   return !name2 ? 0 : tokens === void 0 ? 1 : 2;
 }
 function parseTraeConfigEntry(entry, channel) {
-  const id = (readStringField2_trae324(entry, "config_name") || readStringField2_trae324(entry, "ConfigName")).trim();
+  const id = (readStringField2_trae329(entry, "config_name") || readStringField2_trae329(entry, "ConfigName")).trim();
   if (id.length === 0) return void 0;
   const display = entry.display_config ?? entry.DisplayConfig;
   const displayRecord = typeof display === "object" && display !== null ? display : void 0;
-  const name2 = displayRecord !== void 0 ? readStringField2_trae324(displayRecord, "display_name") || id : id;
+  const name2 = displayRecord !== void 0 ? readStringField2_trae329(displayRecord, "display_name") || id : id;
   const custom = [entry, displayRecord].flatMap((row) => row ? [readBooleanField(row, "is_custom_model"), readBooleanField(row, "IsCustomModel")] : []);
   const isCustomModel = custom.includes(true) ? true : custom.includes(false) ? false : void 0;
   const isHidden = readBooleanField(entry, "is_invisible_to_user") ?? readBooleanField(entry, "IsInvisibleToUser");
   const isEnabled = entry.status === false || entry.Status === false ? false : readBooleanField(entry, "config_switch") ?? readBooleanField(entry, "ConfigSwitch");
-  const usage = readStringField2_trae324(entry, "usage") || readStringField2_trae324(entry, "Usage");
+  const usage = readStringField2_trae329(entry, "usage") || readStringField2_trae329(entry, "Usage");
   const contextWindow = readContextWindowField(entry);
   const { rawModelName, maxOutputTokens, maxModeRawModelName, maxModeOutputTokens } = readModelDetails(entry);
   const maxMode = displayRecord === void 0 ? void 0 : readBooleanField(displayRecord, "max_mode") ?? readBooleanField(displayRecord, "MaxMode");
@@ -40213,6 +40423,9 @@ function parseTraeConfigEntry(entry, channel) {
     ...requiredPlan === void 0 ? {} : { requiredPlan }
   };
 }
+function parseTraeBatchModelList(body, channelPriority = TRAE_CHANNELS) {
+  return readTraeBatchCatalog(body, channelPriority) ?? [];
+}
 function readTraeBatchCatalog(body, channelPriority = TRAE_CHANNELS) {
   if (typeof body !== "object" || body === null) return void 0;
   const record = body;
@@ -40225,7 +40438,7 @@ function readTraeBatchCatalog(body, channelPriority = TRAE_CHANNELS) {
   };
   if (!Array.isArray(groups) || rejected(record) || data && rejected(data)) return void 0;
   let validGroup = false;
-  let malformed = false;
+  let malformed2 = false;
   const rankOf = (channel) => channelPriority.indexOf(channel);
   const byId = /* @__PURE__ */ new Map();
   const chosenRank = /* @__PURE__ */ new Map();
@@ -40233,23 +40446,23 @@ function readTraeBatchCatalog(body, channelPriority = TRAE_CHANNELS) {
   for (const group of groups) {
     if (typeof group !== "object" || group === null) continue;
     const g = group;
-    const channel = readStringField2_trae324(g, "function") || readStringField2_trae324(g, "Function");
+    const channel = readStringField2_trae329(g, "function") || readStringField2_trae329(g, "Function");
     const rank = rankOf(channel);
     if (channel.length === 0 || rank < 0) continue;
     const list = g.config_info_list ?? g.ConfigInfoList;
     if (!Array.isArray(list)) {
-      malformed = true;
+      malformed2 = true;
       continue;
     }
     if (list.length === 0) validGroup = true;
     for (const item of list) {
       if (typeof item !== "object" || item === null) {
-        malformed = true;
+        malformed2 = true;
         continue;
       }
       const model = parseTraeConfigEntry(item, channel);
       if (model === void 0) {
-        malformed = true;
+        malformed2 = true;
         continue;
       }
       validGroup = true;
@@ -40277,7 +40490,7 @@ function readTraeBatchCatalog(body, channelPriority = TRAE_CHANNELS) {
       chosenRank.set(model.id, rank);
     }
   }
-  if (!validGroup || !byId.size && malformed) return void 0;
+  if (!validGroup || !byId.size && malformed2) return void 0;
   return Array.from(byId.values(), (model) => {
     const route = maxById.get(model.id)?.model;
     return route && route !== model && (traeMaxWindow(route) ?? 0) > (model.contextWindow ?? 0) ? { ...model, maxModeRoute: route } : model;
@@ -40316,13 +40529,13 @@ function clampTraeMaxTokens(value, limit, rawMax = false) {
   const preferred = limit ?? resolveTraeMaxCompletionTokens(ceiling);
   return Math.min(value, preferred > 0 ? preferred : ceiling, ceiling);
 }
-function readStringField2_trae324(source, key) {
+function readStringField2_trae329(source, key) {
   const value = source[key];
   if (typeof value === "string") return value;
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   return "";
 }
-function readNumberField2_trae324(source, key) {
+function readNumberField2_trae329(source, key) {
   const value = source[key];
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value.trim())) return Number(value);
@@ -40940,6 +41153,2270 @@ function usageWithCacheRead(base, cacheReadTokens) {
 }
 
 
+// vendor/channel-pack/src/trae-remote-session.ts
+var TRAE_REMOTE_SESSION_DEFAULT_BASE_URL = "https://api5-normal.mchost.guru/api/remote/v1";
+var TRAE_REMOTE_SESSION_APP_VERSION = "3.4.38";
+var TRAE_REMOTE_SESSION_IDE_VERSION = TRAE_REMOTE_SESSION_APP_VERSION;
+var TRAE_REMOTE_SESSION_IDE_VERSION_CODE = "20261124";
+var TRAE_REMOTE_SESSION_PACKAGE_TYPE = "stable_cn";
+var TRAE_REMOTE_SESSION_AGENT = "solo_agent_remote";
+var TRAE_REMOTE_SESSION_CREATE_TIMEOUT_MS = 3e4;
+var TRAE_REMOTE_SESSION_TIMEOUT_MS = 3e5;
+var TRAE_REMOTE_SESSION_IDLE_TIMEOUT_MS = 6e4;
+function isTraeRemoteSessionEnabled() {
+  const raw = process.env.DSH_TRAE_REMOTE_SESSION;
+  if (raw === void 0) return false;
+  const value = raw.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
+}
+function traeRemoteSessionBaseUrl(override) {
+  const raw = override?.trim() || process.env.DSH_TRAE_REMOTE_BASE_URL?.trim() || TRAE_REMOTE_SESSION_DEFAULT_BASE_URL;
+  return raw.replace(/\/+$/, "");
+}
+function textOfContent(content) {
+  if (typeof content === "string") return content;
+  if (content === void 0 || content === null) return "";
+  if (!Array.isArray(content)) return void 0;
+  const parts = [];
+  for (const block of content) {
+    if (typeof block === "string") {
+      parts.push(block);
+      continue;
+    }
+    if (block === null || typeof block !== "object") return void 0;
+    const record = block;
+    if (record.type !== "text" || typeof record.text !== "string") return void 0;
+    parts.push(record.text);
+  }
+  return parts.join("");
+}
+function meaningfulToolCalls(value) {
+  if (value === void 0 || value === null) return false;
+  return !Array.isArray(value) || value.length > 0;
+}
+function isTraeRemoteSessionApplicable(input) {
+  if (!Array.isArray(input.messages) || input.messages.length === 0) return false;
+  if (input.tools !== void 0 && (!Array.isArray(input.tools) || input.tools.length > 0)) return false;
+  if (input.toolChoice !== void 0 && input.toolChoice !== null && input.toolChoice !== "none") return false;
+  if (input.system !== void 0 && typeof input.system !== "string") return false;
+  let hasText = typeof input.system === "string" && input.system.trim().length > 0;
+  for (const message of input.messages) {
+    if (typeof message.role !== "string") return false;
+    const role = message.role.trim().toLowerCase();
+    if (role !== "system" && role !== "developer" && role !== "user" && role !== "assistant") return false;
+    if (meaningfulToolCalls(message.tool_calls)) return false;
+    const text = textOfContent(message.content);
+    if (text === void 0) return false;
+    if (text.trim().length > 0) hasText = true;
+  }
+  return hasText;
+}
+function traeRemoteSessionIdentity(credential, overrides = {}) {
+  const uid = typeof credential.uid === "string" ? credential.uid.trim() : "";
+  const identity = {
+    ...uid.length > 0 ? { user_unique_id: uid, biz_user_id: uid } : {},
+    region: "CN",
+    scope: "marscode-cn",
+    tenant: "marscode"
+  };
+  for (const key of ["user_unique_id", "biz_user_id", "web_id", "region", "scope", "tenant"]) {
+    const value = overrides[key];
+    if (typeof value === "string" && value.trim().length > 0) identity[key] = value.trim();
+  }
+  return identity;
+}
+function buildCommonParams(credential, request) {
+  const params = {
+    quality: "stable",
+    app_version: TRAE_REMOTE_SESSION_APP_VERSION,
+    ...traeRemoteSessionIdentity(credential, request.identity),
+    is_privacy_mode: 0,
+    privacy_mode: "off",
+    solo_chat_mode: "code"
+  };
+  return JSON.stringify(params);
+}
+function buildTranscript(request) {
+  const parts = [];
+  if (typeof request.system === "string" && request.system.length > 0) {
+    parts.push(`[System]
+${request.system}`);
+  }
+  for (const message of request.messages) {
+    const text = textOfContent(message.content) ?? "";
+    if (text.length === 0) continue;
+    const role = typeof message.role === "string" ? message.role.trim().toLowerCase() : "";
+    if (role === "system" || role === "developer") parts.push(`[System]
+${text}`);
+    else if (role === "assistant") parts.push(`[Assistant]
+${text}`);
+    else parts.push(text);
+  }
+  return parts.join("\n\n");
+}
+function buildTraeRemoteSessionBody(credential, request) {
+  const configName = request.configName?.trim() || request.model;
+  return {
+    mode: "code",
+    environment_id: "default",
+    initial_message: {
+      chat_session_id: "",
+      content: [],
+      query: JSON.stringify([{ type: "text", data: { content: buildTranscript(request) } }]),
+      model_name: request.model,
+      agent_type: TRAE_REMOTE_SESSION_AGENT,
+      agent_id: TRAE_REMOTE_SESSION_AGENT,
+      model_selection_strategy: "manual",
+      custom_model: {
+        config_name: configName,
+        is_custom_model: request.isCustomModel === true,
+        ...request.customModel
+      },
+      common_params: buildCommonParams(credential, request)
+    },
+    env: "remote",
+    auto_create_project: false,
+    origin: "web"
+  };
+}
+function buildTraeRemoteSessionHeaders(credential, requestId = `req_${randomUUID4()}`) {
+  return {
+    Authorization: `Cloud-IDE-JWT ${credential.access_token}`,
+    "x-ide-token": credential.access_token,
+    "Content-Type": "application/json",
+    Accept: "text/event-stream",
+    "x-user-region": "CN",
+    "x-device-id": traeChatDeviceId(credential),
+    "x-machine-id": traeChatMachineId(credential),
+    "x-app-version": TRAE_REMOTE_SESSION_APP_VERSION,
+    "x-ide-version": TRAE_REMOTE_SESSION_IDE_VERSION,
+    "x-ide-version-code": TRAE_REMOTE_SESSION_IDE_VERSION_CODE,
+    "package-type": TRAE_REMOTE_SESSION_PACKAGE_TYPE,
+    "x-request-id": requestId,
+    "User-Agent": "TraeClient/TTNet"
+  };
+}
+var RemoteSessionTimeout = class extends Error {
+  kind;
+  constructor(kind) {
+    super(kind === "idle" ? "trae remote session idle timeout" : "trae remote session timed out");
+    this.name = "TraeRemoteSessionTimeout";
+    this.kind = kind;
+  }
+};
+function errorMessage3_trae329(error) {
+  if (error instanceof Error && error.message.length > 0) return error.message;
+  try {
+    return String(error);
+  } catch {
+    return "unknown error";
+  }
+}
+function shortReason(error) {
+  return errorMessage3_trae329(error).replace(/Cloud-IDE-JWT\s+\S+/gi, "Cloud-IDE-JWT <redacted>").replace(/Bearer\s+\S+/gi, "Bearer <redacted>").replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, "<redacted-jwt>").replace(/\s+/g, " ").slice(0, 160);
+}
+function abortReason(signal) {
+  return signal.reason ?? new DOMException("Aborted", "AbortError");
+}
+function throwIfAborted(signal) {
+  if (signal?.aborted) throw abortReason(signal);
+}
+function logWarning(logger2, message) {
+  if (logger2 !== void 0) logger2.warn(message);
+  else console.warn(message);
+}
+async function createRemoteSession(credential, request, baseUrl, fetchImpl, controller, timeoutMs) {
+  const signal = request.signal;
+  const timer = setTimeout(() => controller.abort(new Error("trae remote session create timeout")), timeoutMs);
+  const combined = signal === void 0 ? controller.signal : AbortSignal.any([signal, controller.signal]);
+  try {
+    const body = JSON.stringify(buildTraeRemoteSessionBody(credential, request));
+    const response = await fetchImpl(`${baseUrl}/chat_sessions`, {
+      redirect: "manual",
+      method: "POST",
+      headers: buildTraeRemoteSessionHeaders(credential),
+      body,
+      signal: combined
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error("invalid session response");
+    }
+    if (json === null || typeof json !== "object") throw new Error("invalid session response");
+    const envelope = json;
+    const code = envelope.code;
+    if (code !== 0 && code !== "0") {
+      const fields = parseTraeErrorBody(text);
+      throw new Error(fields.code === void 0 ? "session rejected" : `code=${fields.code}`);
+    }
+    const data = envelope.data;
+    if (data === null || typeof data !== "object") throw new Error("session response missing data");
+    const record = data;
+    const sessionId = typeof record.chat_session_id === "string" ? record.chat_session_id.trim() : "";
+    const messageId = typeof record.message_id === "string" ? record.message_id.trim() : "";
+    if (sessionId.length === 0 || messageId.length === 0) throw new Error("session response missing ids");
+    return { sessionId, messageId };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function openRemoteEvents(credential, ids, request, baseUrl, fetchImpl, controller, timeoutMs) {
+  const signal = request.signal;
+  const timer = setTimeout(() => controller.abort(new Error("trae remote session connect timeout")), timeoutMs);
+  const combined = signal === void 0 ? controller.signal : AbortSignal.any([signal, controller.signal]);
+  try {
+    const url = `${baseUrl}/chat_sessions/${encodeURIComponent(ids.sessionId)}/events?reply_to_message_id=${encodeURIComponent(ids.messageId)}`;
+    return await fetchImpl(url, {
+      redirect: "manual",
+      method: "GET",
+      headers: buildTraeRemoteSessionHeaders(credential),
+      signal: combined
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function parseFrameData(raw) {
+  const text = raw.trim();
+  if (text.length === 0) return void 0;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return void 0;
+  }
+}
+function asRecord2(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
+}
+function translateTraeRemoteSessionStream(response, options = {}) {
+  if (response.body === null) throw new Error("trae remote session: empty event stream");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const encoder2 = new TextEncoder();
+  const signal = options.signal;
+  const upstream = options.controller ?? new AbortController();
+  const totalTimeoutMs = options.timeoutMs ?? TRAE_REMOTE_SESSION_TIMEOUT_MS;
+  const idleTimeoutMs = options.idleTimeoutMs ?? TRAE_REMOTE_SESSION_IDLE_TIMEOUT_MS;
+  const order = [];
+  const thoughts = /* @__PURE__ */ new Map();
+  let sent = 0;
+  let buffer = "";
+  let eventName = "";
+  const dataLines = [];
+  let closed = false;
+  let cleaned = false;
+  let totalTimer;
+  let idleTimer;
+  let timeoutKind;
+  let frameCount = 0;
+  let onAbort = () => {
+  };
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (totalTimer !== void 0) clearTimeout(totalTimer);
+    if (idleTimer !== void 0) clearTimeout(idleTimer);
+    signal?.removeEventListener("abort", onAbort);
+    void reader.cancel().catch(() => {
+    });
+    try {
+      reader.releaseLock();
+    } catch {
+    }
+  };
+  const stopUpstream = (reason) => {
+    if (!upstream.signal.aborted) upstream.abort(reason);
+    void reader.cancel(reason).catch(() => {
+    });
+  };
+  onAbort = () => {
+    timeoutKind = void 0;
+    stopUpstream(signal === void 0 ? void 0 : abortReason(signal));
+  };
+  if (signal !== void 0) {
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  }
+  const armIdle = () => {
+    if (idleTimeoutMs <= 0) return;
+    if (idleTimer !== void 0) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timeoutKind = "idle";
+      stopUpstream(new RemoteSessionTimeout("idle"));
+    }, idleTimeoutMs);
+  };
+  if (totalTimeoutMs > 0) {
+    totalTimer = setTimeout(() => {
+      timeoutKind = "total";
+      stopUpstream(new RemoteSessionTimeout("total"));
+    }, totalTimeoutMs);
+  }
+  const closeStream = (controller) => {
+    if (closed) return;
+    closed = true;
+    cleanup();
+    try {
+      controller.close();
+    } catch {
+    }
+  };
+  const failStream = (controller, message) => {
+    if (closed) return;
+    try {
+      controller.enqueue(encoder2.encode(`event: error
+data: ${JSON.stringify({ message })}
+
+`));
+    } catch {
+    }
+    closeStream(controller);
+  };
+  const emitOutput = (delta) => encoder2.encode(`event: output
+data: ${JSON.stringify({ response: delta })}
+
+`);
+  const dispatchFrame = (controller, frame) => {
+    if (frame.event === "plan_item") {
+      const data = asRecord2(frame.data);
+      if (data === void 0) return false;
+      const id = typeof data.id === "string" ? data.id : typeof data.id === "number" && Number.isFinite(data.id) ? String(data.id) : "";
+      const thought = typeof data.thought === "string" ? data.thought : "";
+      if (id.length === 0) return false;
+      if (!thoughts.has(id)) order.push(id);
+      const previous = thoughts.get(id) ?? "";
+      if (thought.length >= previous.length) thoughts.set(id, thought);
+      const full = order.map((item) => thoughts.get(item) ?? "").join("");
+      if (full.length > sent) {
+        controller.enqueue(emitOutput(full.slice(sent)));
+        sent = full.length;
+        frameCount += 1;
+      }
+      return false;
+    }
+    if (frame.event === "token_usage") {
+      const data = frame.data === void 0 || frame.data === null ? {} : frame.data;
+      controller.enqueue(encoder2.encode(`event: token_usage
+data: ${JSON.stringify(data)}
+
+`));
+      frameCount += 1;
+      return false;
+    }
+    if (frame.event === "done") {
+      const data = frame.data === void 0 || frame.data === null ? {} : frame.data;
+      controller.enqueue(encoder2.encode(`event: done
+data: ${JSON.stringify(data)}
+
+`));
+      frameCount += 1;
+      return true;
+    }
+    if (frame.event === "error") {
+      const data = asRecord2(frame.data);
+      const rawCode = data?.code ?? data?.Code;
+      const fields = data === void 0 ? {} : traeErrorFields(data);
+      const code = fields.code ?? (typeof rawCode === "string" && rawCode.trim().length > 0 ? rawCode.trim() : void 0);
+      const rawMessage = frame.raw.trim().slice(0, 500);
+      const payload = {
+        ...code === void 0 ? {} : { code },
+        message: fields.message ?? (rawMessage.length > 0 ? rawMessage : "trae remote session error")
+      };
+      controller.enqueue(encoder2.encode(`event: error
+data: ${JSON.stringify(payload)}
+
+`));
+      frameCount += 1;
+      return true;
+    }
+    return false;
+  };
+  const processBuffer = (controller) => {
+    let newline;
+    while ((newline = buffer.indexOf("\n")) !== -1) {
+      let line2 = buffer.slice(0, newline);
+      buffer = buffer.slice(newline + 1);
+      if (line2.endsWith("\r")) line2 = line2.slice(0, -1);
+      if (line2.length === 0) {
+        if (eventName.length === 0 && dataLines.length === 0) continue;
+        const rawData = dataLines.join("\n");
+        const frame = {
+          event: eventName.length > 0 ? eventName.trim() : "message",
+          data: parseFrameData(rawData),
+          raw: rawData
+        };
+        eventName = "";
+        dataLines.length = 0;
+        if (dispatchFrame(controller, frame)) return { terminal: true };
+        continue;
+      }
+      if (line2.startsWith(":")) continue;
+      const colon = line2.indexOf(":");
+      const field = colon === -1 ? line2 : line2.slice(0, colon);
+      let value = colon === -1 ? "" : line2.slice(colon + 1);
+      if (value.startsWith(" ")) value = value.slice(1);
+      if (field === "event") eventName = value;
+      else if (field === "data") dataLines.push(value);
+    }
+    return { terminal: false };
+  };
+  const body = new ReadableStream({
+    async pull(controller) {
+      if (closed) return;
+      try {
+        for (; ; ) {
+          if (closed) return;
+          const emittedBefore = frameCount;
+          const processed = processBuffer(controller);
+          if (processed.terminal) {
+            closeStream(controller);
+            return;
+          }
+          if (frameCount > emittedBefore) return;
+          armIdle();
+          const { value, done } = await reader.read();
+          if (idleTimer !== void 0) {
+            clearTimeout(idleTimer);
+            idleTimer = void 0;
+          }
+          if (signal?.aborted) throw abortReason(signal);
+          if (timeoutKind !== void 0) throw new RemoteSessionTimeout(timeoutKind);
+          if (done) {
+            buffer += decoder.decode();
+            buffer += "\n\n";
+            processBuffer(controller);
+            closeStream(controller);
+            return;
+          }
+          buffer += decoder.decode(value, { stream: true });
+        }
+      } catch (error) {
+        if (closed) return;
+        if (signal?.aborted) {
+          closed = true;
+          cleanup();
+          try {
+            controller.error(abortReason(signal));
+          } catch {
+          }
+          return;
+        }
+        if (timeoutKind !== void 0 || error instanceof RemoteSessionTimeout) {
+          const kind = timeoutKind ?? error.kind;
+          failStream(controller, kind === "idle" ? "trae remote session idle timeout" : "trae remote session timed out");
+          return;
+        }
+        failStream(controller, `trae remote session stream failed: ${shortReason(error)}`);
+      }
+    },
+    cancel(reason) {
+      closed = true;
+      cleanup();
+      stopUpstream(reason);
+    }
+  });
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive"
+    }
+  });
+}
+async function sendTraeRemoteSession(credential, request) {
+  if (!isTraeRemoteSessionEnabled()) return void 0;
+  if (!isTraeRemoteSessionApplicable(request)) return void 0;
+  if (typeof credential.access_token !== "string" || credential.access_token.trim().length === 0) return void 0;
+  if (typeof request.model !== "string" || request.model.trim().length === 0) return void 0;
+  const signal = request.signal;
+  throwIfAborted(signal);
+  const fetchImpl = request.fetchImpl ?? fetch;
+  const baseUrl = traeRemoteSessionBaseUrl(request.baseUrl);
+  const createController = new AbortController();
+  let ids;
+  try {
+    ids = await createRemoteSession(
+      credential,
+      request,
+      baseUrl,
+      fetchImpl,
+      createController,
+      request.createTimeoutMs ?? TRAE_REMOTE_SESSION_CREATE_TIMEOUT_MS
+    );
+  } catch (error) {
+    if (signal?.aborted) throw abortReason(signal);
+    logWarning(request.logger, `[trae-remote-session] create session failed (${shortReason(error)})`);
+    return void 0;
+  }
+  const streamController = new AbortController();
+  let upstream;
+  try {
+    upstream = await openRemoteEvents(
+      credential,
+      ids,
+      request,
+      baseUrl,
+      fetchImpl,
+      streamController,
+      request.connectTimeoutMs ?? TRAE_REMOTE_SESSION_CREATE_TIMEOUT_MS
+    );
+  } catch (error) {
+    if (signal?.aborted) throw abortReason(signal);
+    logWarning(request.logger, `[trae-remote-session] events stream failed (${shortReason(error)})`);
+    return void 0;
+  }
+  if (!upstream.ok || upstream.body === null) {
+    await upstream.body?.cancel().catch(() => {
+    });
+    logWarning(request.logger, `[trae-remote-session] events stream failed (HTTP ${upstream.status})`);
+    return void 0;
+  }
+  if (signal?.aborted) {
+    await upstream.body.cancel().catch(() => {
+    });
+    throw abortReason(signal);
+  }
+  return translateTraeRemoteSessionStream(upstream, {
+    signal,
+    controller: streamController,
+    timeoutMs: request.timeoutMs,
+    idleTimeoutMs: request.idleTimeoutMs
+  });
+}
+
+
+// vendor/channel-pack/src/trae-agent-v3.ts
+import { LlmError as LlmError8 } from "@deepseek-ai/dsh-llm";
+var TRAE_AGENT_V3_CREATE_PATH = "/api/agent/v3/create_agent_task";
+var TRAE_AGENT_V3_COMMIT_PATH = "/api/agent/v3/commit_toolcall_result";
+var TRAE_AGENT_V3_UPLOAD_URL_PATH = "/api/ide/v1/get_resource_upload_url";
+var TRAE_AGENT_V3_UPLOAD_COMMIT_PATH = "/api/ide/v1/commit_resource_upload_result";
+var TRAE_AGENT_V3_IDE_VERSION = "3.4.38";
+var TRAE_AGENT_V3_VERSION_CODE = "20261124";
+var TRAE_AGENT_V3_APP_ID = "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8";
+var TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS = 16;
+function agentV3ConversationId(upstreamSessionId) {
+  const compact = typeof upstreamSessionId === "string" ? upstreamSessionId.replace(/-/g, "") : "";
+  const hex = /^[0-9a-f]{24,}$/i.test(compact) ? compact : createHash6("sha256").update(`trae-agent-v3:${upstreamSessionId ?? randomBytes5(12).toString("hex")}`).digest("hex");
+  return hex.slice(0, 24);
+}
+function buildAgentV3Headers(identity, hints = {}, accept = "text/event-stream") {
+  return {
+    "Content-Type": "application/json",
+    Accept: accept,
+    Authorization: `Cloud-IDE-JWT ${identity.accessToken}`,
+    "X-Ide-Token": identity.accessToken,
+    "X-Cloudide-Token": identity.accessToken,
+    "x-plugin-channel": "icube-ai",
+    "User-Agent": `Trae/${TRAE_AGENT_V3_IDE_VERSION}`,
+    "x-app-id": TRAE_AGENT_V3_APP_ID,
+    "x-app-version-code": TRAE_AGENT_V3_VERSION_CODE,
+    "x-ide-version-code": TRAE_AGENT_V3_VERSION_CODE,
+    "X-Device-Cpu": hints.deviceCpu ?? "Intel",
+    "X-Device-Id": identity.deviceId,
+    "X-Machine-Id": identity.machineId,
+    "X-Device-Brand": hints.deviceBrand ?? "83DG",
+    "X-Device-Type": hints.deviceType ?? "windows",
+    "X-Os-Version": hints.osVersion ?? "Windows%2011%20Pro",
+    // 准入校验头：两个头都带上（任意值）才放行，见 magpie-community/plugins#2998。
+    "X-Helios": "1:ofm:agent",
+    "X-Medusa": `m${randomBytes5(8).toString("hex")}`,
+    "X-Uid": identity.userId
+  };
+}
+function buildAgentV3ToolSpecs(tools) {
+  const specs = [];
+  const names = [];
+  const known = [];
+  const seen = /* @__PURE__ */ new Set();
+  if (Array.isArray(tools)) {
+    for (const rawTool of tools) {
+      const tool = rawTool !== null && typeof rawTool === "object" ? rawTool : void 0;
+      if (tool === void 0) continue;
+      const fn = tool.function !== null && typeof tool.function === "object" ? tool.function : tool;
+      const name2 = typeof fn.name === "string" ? fn.name.trim() : "";
+      if (name2 === "" || seen.has(name2)) continue;
+      const description = typeof fn.description === "string" ? fn.description : "";
+      let schema = JSON.stringify({ type: "object", properties: {} });
+      const rawParameters = fn.parameters;
+      if (typeof rawParameters === "string") {
+        try {
+          JSON.parse(rawParameters);
+          schema = rawParameters;
+        } catch {
+        }
+      } else if (rawParameters !== null && typeof rawParameters === "object" && !Array.isArray(rawParameters)) {
+        schema = JSON.stringify(rawParameters);
+      }
+      specs.push({ name: name2, label: name2, full_label: `client_${name2}`, description, input_schema: schema });
+      names.push(name2);
+      known.push(name2);
+      seen.add(name2);
+    }
+  }
+  for (let slot2 = 0; names.length < TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS; slot2 += 1) {
+    const placeholder = `__trae_client_tool_slot_${slot2}`;
+    if (seen.has(placeholder)) continue;
+    specs.push({
+      name: placeholder,
+      label: placeholder,
+      full_label: `client_${placeholder}`,
+      description: "\u9884\u7559\u69FD\u4F4D\uFF0C\u4EC5\u4F9B\u534F\u8BAE\u5BF9\u9F50\uFF0C\u4E0D\u63D0\u4F9B\u4EFB\u4F55\u529F\u80FD\uFF0C\u7981\u6B62\u8C03\u7528\u3002",
+      input_schema: '{"type":"object","properties":{}}'
+    });
+    names.push(placeholder);
+    seen.add(placeholder);
+  }
+  return {
+    servers: [{
+      server_name: "client",
+      server_label: "client",
+      defer_loading: false,
+      defer_loading_server_name: "client",
+      tools: specs
+    }],
+    names: { client: names },
+    available: names.map((name2) => `client_${name2}`),
+    known
+  };
+}
+function mergeAgentV3ToolArguments(fragments) {
+  if (fragments.length > 1 && fragments.every((fragment) => typeof fragment === "string")) {
+    try {
+      const joined = JSON.parse(fragments.join(""));
+      if (joined !== null && typeof joined === "object" && !Array.isArray(joined)) return joined;
+    } catch {
+    }
+  }
+  const slots = /* @__PURE__ */ new Map();
+  for (const fragment of fragments) {
+    let object = fragment;
+    if (typeof fragment === "string") {
+      try {
+        object = JSON.parse(fragment);
+      } catch {
+        throw new LlmError8("trae: incomplete agent-v3 tool arguments", "TOOL_ARGUMENTS_INVALID");
+      }
+    }
+    if (object === null || typeof object !== "object" || Array.isArray(object)) {
+      throw new LlmError8("trae: expected agent-v3 tool argument object", "TOOL_ARGUMENTS_INVALID");
+    }
+    for (const [key, value] of Object.entries(object)) {
+      const previous = slots.get(key);
+      const append = typeof previous === "string" && typeof value === "string" && !value.startsWith(previous);
+      slots.set(key, append ? previous + value : value);
+    }
+  }
+  return Object.fromEntries(slots);
+}
+function unwrapAgentV3ToolCall(toolName, args, allowedNames) {
+  let name2 = toolName.trim();
+  const strip = (value) => {
+    if (!allowedNames.has(value) && value.startsWith("client_") && allowedNames.has(value.slice(7))) return value.slice(7);
+    return value;
+  };
+  name2 = strip(name2);
+  if (name2 === "run_mcp") {
+    const innerRaw = args.tool_name ?? args.name;
+    if (typeof innerRaw === "string" && innerRaw.trim() !== "") {
+      const innerName = strip(innerRaw.trim());
+      let innerArgs = args.args ?? args.arguments;
+      if (typeof innerArgs === "string") {
+        try {
+          innerArgs = JSON.parse(innerArgs);
+        } catch {
+          innerArgs = { arguments: innerArgs };
+        }
+      }
+      return {
+        name: innerName,
+        args: innerArgs !== null && typeof innerArgs === "object" && !Array.isArray(innerArgs) ? innerArgs : {}
+      };
+    }
+  }
+  return { name: name2, args };
+}
+function collectAgentV3Images(content) {
+  const images = [];
+  if (!Array.isArray(content)) return images;
+  for (const part of content) {
+    const url = part?.type === "image_url" ? typeof part.image_url === "string" ? part.image_url : part.image_url?.url : void 0;
+    if (typeof url !== "string" || !url.startsWith("data:")) continue;
+    const match = /^data:([^;,]+);base64,(.*)$/s.exec(url);
+    if (match === null) continue;
+    const mime = match[1].toLowerCase();
+    if (!mime.startsWith("image/")) continue;
+    images.push({ mime, data: Buffer.from(match[2], "base64") });
+  }
+  return images;
+}
+function crc32(buffer) {
+  let crc = 4294967295;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = crc >>> 1 ^ 3988292384 & -(crc & 1);
+    }
+  }
+  return (crc ^ 4294967295) >>> 0;
+}
+var IMAGE_MIME_EXT = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif"
+};
+async function uploadAgentV3Image(fetchImpl, origin, identity, hints, data, mime) {
+  const extension = IMAGE_MIME_EXT[mime];
+  if (extension === void 0) throw new Error(`unsupported image MIME type: ${mime}`);
+  const headers = buildAgentV3Headers(identity, hints, "application/json");
+  const filename = `${randomBytes5(12).toString("hex")}.${extension}`;
+  const metaResponse = await fetchImpl(`${origin}${TRAE_AGENT_V3_UPLOAD_URL_PATH}`, {
+    redirect: "manual",
+    method: "POST",
+    headers,
+    body: JSON.stringify({ targets: [filename], biz_type: "image" })
+  });
+  if (!metaResponse.ok) {
+    void metaResponse.body?.cancel().catch(() => {
+    });
+    throw new Error(`image upload URL request failed: HTTP ${metaResponse.status}`);
+  }
+  const meta = await metaResponse.json();
+  const info = meta?.Result ?? meta?.result ?? meta;
+  const stores2 = Array.isArray(info?.store_infos) ? info.store_infos : [];
+  const store2 = stores2[0] ?? {};
+  const storeUri = String(store2.store_uri ?? store2.storeUri ?? "");
+  const auth = String(store2.auth ?? store2.Authorization ?? "").trim();
+  const sessionKey = String(info?.session_key ?? info?.sessionKey ?? "").trim();
+  const hosts = info?.upload_hosts ?? info?.uploadHosts ?? [];
+  const host = Array.isArray(hosts) ? String(hosts[0] ?? "") : String(hosts ?? "");
+  if (storeUri === "") throw new Error("image upload URL response has no store_uri");
+  const putUrl = traeUploadUrl(host, storeUri);
+  if (auth && (/^Cloud-IDE-JWT\b/i.test(auth) || auth.split(/\s+/).includes(identity.accessToken))) {
+    throw new Error("invalid image upload authorization");
+  }
+  const putResponse = await fetchImpl(putUrl, {
+    redirect: "manual",
+    credentials: "omit",
+    method: "PUT",
+    headers: {
+      ...auth ? { Authorization: auth } : {},
+      "Content-CRC32": crc32(data).toString(16).padStart(8, "0"),
+      "Content-Type": mime
+    },
+    body: data
+  });
+  if (!putResponse.ok) {
+    void putResponse.body?.cancel().catch(() => {
+    });
+    throw new Error(`image upload failed: HTTP ${putResponse.status}`);
+  }
+  void putResponse.body?.cancel().catch(() => {
+  });
+  let override = "";
+  try {
+    const commitResponse = await fetchImpl(`${origin}${TRAE_AGENT_V3_UPLOAD_COMMIT_PATH}`, {
+      redirect: "manual",
+      method: "POST",
+      headers,
+      body: JSON.stringify({ oids: [storeUri], success_oids: [storeUri], session_key: sessionKey, biz_type: "image" })
+    });
+    if (commitResponse.ok) {
+      const committed = await commitResponse.json();
+      override = findOverrideResourceId(committed);
+    } else {
+      void commitResponse.body?.cancel().catch(() => {
+      });
+    }
+  } catch {
+  }
+  return override !== "" ? override : storeUri;
+}
+function findOverrideResourceId(value) {
+  if (value === null || typeof value !== "object") return "";
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findOverrideResourceId(item);
+      if (found !== "") return found;
+    }
+    return "";
+  }
+  for (const [key, item] of Object.entries(value)) {
+    if (/override_resource_id|overrideResourceId/i.test(key) && typeof item === "string" && item !== "") return item;
+  }
+  for (const item of Object.values(value)) {
+    const found = findOverrideResourceId(item);
+    if (found !== "") return found;
+  }
+  return "";
+}
+async function commitAgentV3ToolCallResult(fetchImpl, origin, identity, hints, options) {
+  const headers = buildAgentV3Headers(identity, hints);
+  const body = {
+    conversation_id: options.conversationId,
+    task_id: options.taskId,
+    // Every result carries the run it belongs to; the gateway resolves the
+    // agent context by `agent_run_id` and answers `4000100 failed to get agent
+    // context` when it is missing.
+    toolcall_results: options.results.map((result) => ({
+      ...result,
+      ...options.agentRunId === void 0 ? {} : { agent_run_id: options.agentRunId }
+    })),
+    user_id: identity.userId,
+    device_id: identity.deviceId,
+    access_type: 0,
+    permission_profile_id: "auto_approval",
+    request_seq: 1,
+    biz_context: { window_type: "Agent" }
+  };
+  return fetchImpl(`${origin}${TRAE_AGENT_V3_COMMIT_PATH}`, {
+    redirect: "manual",
+    method: "POST",
+    headers,
+    body: JSON.stringify(body)
+  });
+}
+function contentText(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.filter((block) => block?.type === "text" && typeof block.text === "string").map((block) => block.text).join("\n");
+}
+var TRAE_AGENT_V3_PROMPT_MAX_BYTES = 460 * 1024;
+var AGENT_V3_TRANSCRIPT_HEADER = "## Conversation Transcript\n\n";
+var AGENT_V3_TRANSCRIPT_SEP = "\n\n";
+var AGENT_V3_OMITTED_LINE = "[... {n} earlier message(s) omitted to stay under the upstream prompt size limit ...]";
+function utf8Bytes(text) {
+  return Buffer.byteLength(text, "utf8");
+}
+function truncateUtf8(text, maxBytes) {
+  if (maxBytes <= 0) return "";
+  if (utf8Bytes(text) <= maxBytes) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (utf8Bytes(text.slice(0, mid)) <= maxBytes) lo = mid;
+    else hi = mid - 1;
+  }
+  return text.slice(0, lo);
+}
+function omittedLine(count2) {
+  return AGENT_V3_OMITTED_LINE.replace("{n}", String(count2));
+}
+function fitAgentV3Transcript(parts, maxBytes) {
+  if (parts.length === 0) return "";
+  const sepBytes = utf8Bytes(AGENT_V3_TRANSCRIPT_SEP);
+  if (utf8Bytes(parts.join(AGENT_V3_TRANSCRIPT_SEP)) <= maxBytes) return parts.join(AGENT_V3_TRANSCRIPT_SEP);
+  const kept = [];
+  let used = 0;
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const part = parts[i];
+    const partBytes = utf8Bytes(part);
+    const omittedBefore = i;
+    const markerBytes = omittedBefore > 0 ? utf8Bytes(omittedLine(omittedBefore)) + sepBytes : 0;
+    const extra = partBytes + (kept.length > 0 ? sepBytes : 0);
+    if (used + extra + markerBytes > maxBytes) {
+      if (kept.length === 0) {
+        const room = maxBytes - markerBytes;
+        const tail = truncateUtf8(part, room);
+        if (tail !== "") kept.unshift(tail);
+      }
+      break;
+    }
+    kept.unshift(part);
+    used += extra;
+  }
+  const omitted = parts.length - kept.length;
+  const pieces = omitted > 0 ? [omittedLine(omitted), ...kept] : kept;
+  const text = pieces.join(AGENT_V3_TRANSCRIPT_SEP);
+  return utf8Bytes(text) <= maxBytes ? text : truncateUtf8(text, maxBytes);
+}
+function formatTranscript(messages) {
+  const formatted = [];
+  for (const message of messages) {
+    const role = String(message?.role ?? "").trim().toLowerCase();
+    const text = contentText(message?.content);
+    if (role === "system" || role === "developer") continue;
+    if (role === "assistant") {
+      const calls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+      const parts = [];
+      if (text !== "") parts.push(`Assistant: ${text}`);
+      for (const call of calls) {
+        const fn = call?.function ?? {};
+        const name2 = String(fn?.name ?? call?.name ?? "tool");
+        const args = fn?.arguments ?? call?.arguments;
+        const rendered = args === null || args === void 0 ? "{}" : typeof args === "object" ? JSON.stringify(args) : String(args);
+        parts.push(`Assistant [tool_call ${name2}(${String(call?.id ?? "")})]: ${rendered}`);
+      }
+      if (parts.length === 0) parts.push("Assistant:");
+      formatted.push(parts.join("\n\n"));
+    } else if (role === "tool" || role === "function") {
+      formatted.push(`Tool(${String(message?.tool_call_id ?? message?.call_id ?? "")}): ${text}`);
+    } else if (role === "user") {
+      formatted.push(`User: ${text}`);
+    } else {
+      formatted.push(`${role || "user"}: ${text}`);
+    }
+  }
+  return formatted.filter((part) => part.length > 0);
+}
+function buildAgentV3Body(messages, model, options) {
+  const list = Array.isArray(messages) ? messages : [];
+  const systemParts = [];
+  if (typeof options.system === "string" && options.system.length > 0) systemParts.push(options.system);
+  for (const message of list) {
+    const role = String(message?.role ?? "").trim().toLowerCase();
+    if (role === "system" || role === "developer") {
+      const text = contentText(message?.content);
+      if (text.length > 0) systemParts.push(text);
+    }
+  }
+  const systemPrompt = systemParts.join("\n\n");
+  const transcript = fitAgentV3Transcript(
+    formatTranscript(list),
+    Math.max(0, TRAE_AGENT_V3_PROMPT_MAX_BYTES - utf8Bytes(AGENT_V3_TRANSCRIPT_HEADER))
+  );
+  const prompt = options.historyIds?.length ? transcript : `${AGENT_V3_TRANSCRIPT_HEADER}${transcript}`;
+  const imageIds = Array.isArray(options.imageIds) ? options.imageIds : [];
+  const userMessages = [{ type: "text", text_content: prompt }];
+  const queryItems = [{ type: "text", data: { content: prompt } }];
+  for (const imageId of imageIds) {
+    userMessages.push({ type: "image", image_id: imageId });
+    queryItems.push({ type: "image", data: { image_id: imageId } });
+  }
+  const query = JSON.stringify(queryItems);
+  const now = /* @__PURE__ */ new Date();
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Shanghai", weekday: "long" }).format(now);
+  const variables = {
+    agent_name: "Agent",
+    agent_type: "solo_agent",
+    is_solo_mode: true,
+    is_in_chat_mode: false,
+    is_in_plan_v2: true,
+    finish_tool_name: "finish",
+    response_can_be_text: true,
+    native_function_call: true,
+    is_auto_mode: false,
+    powered_by: model,
+    date,
+    current_time: date.replace(/-/g, "") + " 00:00:00, " + weekday,
+    user_timezone: "Asia/Shanghai",
+    workspace_folder: "",
+    workspace_folders: "",
+    workspace_rule: "",
+    global_rule: "",
+    left_turns: null,
+    enable_multi_agent_reader: false,
+    sub_agents: null,
+    parent_agent_instruction: null,
+    raw_input: prompt,
+    input: prompt,
+    user_input: prompt,
+    doc_type: "",
+    sandbox_mode_enabled: "true"
+  };
+  const specs = options.toolSpecs ?? { servers: [], names: {}, available: [], known: [] };
+  const body = {
+    agent_id: null,
+    tunnel_id: null,
+    is_custom_model: false,
+    provider: "",
+    conversation_id: options.conversationId,
+    session_id: options.sessionId ?? randomBytes5(12).toString("hex"),
+    user_id: options.identity.userId,
+    device_id: options.identity.deviceId,
+    ide_version: TRAE_AGENT_V3_IDE_VERSION,
+    plugin_channel: "stable_cn",
+    agent_type: "solo_agent",
+    function: "solo_agent",
+    config_name: model,
+    model_name: model,
+    config_source: 1,
+    agent_version: "v3",
+    mode_type: 2,
+    is_solo_mode: true,
+    session_type: "side_chat",
+    permission_profile_id: "auto_approval",
+    extra: { auth_token: options.identity.accessToken, user_scope: "marscode" },
+    query,
+    user_input: {
+      id: randomBytes5(12).toString("hex"),
+      messages: userMessages,
+      query
+    },
+    history_id_list: Array.isArray(options.historyIds) ? [...options.historyIds] : [],
+    missing_history: null,
+    // 真实工具保留在列表里；不足门槛时补占位槽，并与 mcp_tool_list /
+    // mcp_tool_name 同步声明。
+    available_tool_list: specs.available,
+    mcp_tool_list: specs.servers,
+    mcp_tool_name: specs.names,
+    render_context: {
+      variables: JSON.stringify(variables),
+      references: {}
+    },
+    request_seq: 1,
+    queue_id: null,
+    custom_agent_list: [],
+    custom_subagent_info: {},
+    extra_config: {
+      disable_parallel_agent: true,
+      enable_todo_list: true,
+      enable_core_memory: false,
+      enable_ask_user_question_tool_user_config: true,
+      enable_init_command_user_config: false,
+      enable_chat_memory_user_config: false,
+      enable_cloud_memory_client_config: false,
+      disable_exit_plan_mode_tool: true,
+      visible_session_ids: null,
+      hooks_configured: false
+    },
+    skill_list: [],
+    skill_list_changed: false,
+    access_type: 0,
+    is_remote_req: false,
+    mcp_folder_base_path: "",
+    enable_decouple_model_extra_config: true,
+    history_message_limit: 600,
+    raw_rules: systemPrompt === "" ? [] : [{ file_path: "SYSTEM_INSTRUCTIONS.md", content: systemPrompt, rule_type: "always_apply" }]
+  };
+  if (typeof options.reasoningEffort === "string" && options.reasoningEffort.length > 0) {
+    body.reasoning_effort_level = options.reasoningEffort;
+  }
+  return body;
+}
+function translateAgentV3Response(response, options) {
+  if (response.body === null) return response;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const encoder2 = new TextEncoder();
+  let taskId = options.taskContext?.taskId;
+  let agentRunId = options.taskContext?.agentRunId;
+  const slots = /* @__PURE__ */ new Map();
+  let lengthLimit = false;
+  let closed = false;
+  let terminal;
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (event, data) => {
+        controller.enqueue(encoder2.encode(`event: ${event}
+data: ${JSON.stringify(data)}
+
+`));
+      };
+      const finish = () => {
+        if (closed) return;
+        const calls = [];
+        const toolNames = /* @__PURE__ */ Object.create(null);
+        for (const slot2 of slots.values()) {
+          if (slot2.rawName === "") throw new LlmError8("trae: missing agent-v3 tool name", "STREAM_CUT");
+          const merged = mergeAgentV3ToolArguments(slot2.fragments);
+          const allowed = options.knownTools ?? /* @__PURE__ */ new Set();
+          const unwrapped = unwrapAgentV3ToolCall(slot2.rawName, merged, allowed);
+          if (unwrapped.name === "") continue;
+          if (!allowed.has(unwrapped.name)) {
+            throw new LlmError8("trae: agent-v3 returned an undeclared tool", "TOOL_ARGUMENTS_INVALID");
+          }
+          const id = slot2.id !== "" ? slot2.id : `call_${calls.length}`;
+          toolNames[id] = slot2.rawName;
+          calls.push({
+            index: calls.length,
+            id,
+            type: "function",
+            function: { name: unwrapped.name, arguments: JSON.stringify(unwrapped.args) }
+          });
+        }
+        if (calls.length > 0) send("output", { tool_calls: calls });
+        const task = calls.length && taskId ? {
+          taskId,
+          ...agentRunId === void 0 ? {} : { agentRunId },
+          conversationId: options.conversationId,
+          pendingToolCallIds: calls.map((call) => String(call.id)),
+          toolNames
+        } : void 0;
+        send("done", { finish_reason: lengthLimit ? "length" : calls.length > 0 ? "tool_calls" : "stop" });
+        closed = true;
+        if (lengthLimit) options.onError?.();
+        else options.onComplete?.(task);
+        controller.close();
+      };
+      const settle2 = () => {
+        if (closed) return;
+        if (terminal === "completion") {
+          finish();
+          return;
+        }
+        closed = true;
+        slots.clear();
+        options.onError?.();
+        if (terminal === "error") {
+          controller.close();
+          return;
+        }
+        controller.error(new LlmError8("trae: agent-v3 stream ended before turn_completion", "STREAM_CUT"));
+      };
+      const dispatch = (event, raw) => {
+        if (event === "history") {
+          options.onHistory?.(raw.history_data?.history_id ?? raw.history?.history_id ?? raw.history_id ?? raw.data?.history_id);
+          return;
+        }
+        if (event === "task_created") {
+          if (typeof raw.task_id === "string") taskId = raw.task_id;
+          if (typeof raw.agent_run_id === "string") agentRunId = raw.agent_run_id;
+          return;
+        }
+        if (event === "thought") {
+          const response2 = typeof raw.thought === "string" ? raw.thought : "";
+          const reasoning = typeof raw.reasoning_content === "string" ? raw.reasoning_content : "";
+          if (response2 !== "" || reasoning !== "") {
+            send("output", {
+              ...response2 === "" ? {} : { response: response2 },
+              ...reasoning === "" ? {} : { reasoning_content: reasoning }
+            });
+          }
+          return;
+        }
+        if (event === "output" || event === "message") {
+          const { code } = traeErrorFields(raw);
+          if (code !== void 0 && code !== 200 || raw.error || raw.ResponseMetadata?.Error || raw.isQueued) {
+            send(event, raw);
+            terminal = "error";
+            return;
+          }
+          const response2 = typeof raw.response === "string" ? raw.response : typeof raw.content === "string" ? raw.content : typeof raw.message === "string" ? raw.message : "";
+          const reasoning = typeof raw.reasoning_content === "string" ? raw.reasoning_content : typeof raw.reasoning === "string" ? raw.reasoning : "";
+          if (response2 !== "" || reasoning !== "") {
+            send("output", {
+              ...response2 === "" ? {} : { response: response2 },
+              ...reasoning === "" ? {} : { reasoning_content: reasoning }
+            });
+          }
+          return;
+        }
+        if (event === "tool_call") {
+          const id = typeof raw.toolcall_id === "string" && raw.toolcall_id !== "" ? raw.toolcall_id : typeof raw.tool_call_id === "string" && raw.tool_call_id !== "" ? raw.tool_call_id : typeof raw.toolCallId === "string" ? raw.toolCallId : "";
+          const name2 = typeof raw.tool_name === "string" ? raw.tool_name : typeof raw.name === "string" ? raw.name : "";
+          if (id === "" && name2 === "") return;
+          const key = id !== "" ? id : `name:${name2}`;
+          let slot2 = slots.get(key);
+          if (slot2 === void 0) {
+            slot2 = { id, rawName: name2, fragments: [] };
+            slots.set(key, slot2);
+          }
+          if (name2 && slot2.rawName && slot2.rawName !== name2) {
+            throw new LlmError8("trae: conflicting agent-v3 tool call names", "TOOL_ARGUMENTS_INVALID");
+          }
+          if (name2 !== "") slot2.rawName = name2;
+          const args = raw.arguments ?? raw.args;
+          if (args !== void 0 && args !== null && args !== "") slot2.fragments.push(args);
+          return;
+        }
+        if (event === "token_usage") {
+          send("token_usage", raw);
+          return;
+        }
+        if (event === "error") {
+          send("error", raw);
+          terminal = "error";
+          return;
+        }
+        if (event === "turn_completion" && terminal === void 0) {
+          if (raw.status && raw.status !== "completed" && raw.status !== "success" || raw.finish_reason && !["length", "stop", "tool_calls"].includes(raw.finish_reason)) {
+            throw new LlmError8("trae: unsuccessful agent-v3 completion", "STREAM_CUT");
+          }
+          if ((raw.task_completion === false || raw.finish_reason === "tool_calls") && !slots.size) {
+            throw new LlmError8("trae: missing agent-v3 tool call", "TOOL_ARGUMENTS_INVALID");
+          }
+          lengthLimit = raw.finish_reason === "length";
+          terminal = "completion";
+        }
+      };
+      try {
+        let buffer = "";
+        let currentEvent = "";
+        let currentData = "";
+        let eof = false;
+        for (; ; ) {
+          if (closed) break;
+          const read = await reader.read();
+          if (read.done) {
+            buffer += decoder.decode();
+            buffer += "\n\n";
+            eof = true;
+          } else {
+            buffer += decoder.decode(read.value, { stream: true });
+          }
+          let newline;
+          while ((newline = buffer.indexOf("\n")) !== -1) {
+            const line2 = buffer.slice(0, newline);
+            buffer = buffer.slice(newline + 1);
+            if (line2.trim().length === 0) {
+              if (currentEvent !== "" || currentData.trim() !== "") {
+                let raw;
+                try {
+                  const parsed = JSON.parse(currentData);
+                  if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) raw = parsed;
+                } catch {
+                  raw = void 0;
+                }
+                const name2 = currentEvent || "message";
+                currentEvent = "";
+                currentData = "";
+                if (raw !== void 0) dispatch(name2, raw);
+              }
+              continue;
+            }
+            const trimmed = line2.trim();
+            if (trimmed.startsWith("event:")) currentEvent = trimmed.slice(6).trim();
+            else if (trimmed.startsWith("data:")) currentData += trimmed.slice(5);
+            if (currentData.length > 1048576 || currentEvent.length > 256) {
+              throw new LlmError8("trae: agent-v3 frame too large", "STREAM_CUT");
+            }
+          }
+          if (Buffer.byteLength(buffer) > 1048576) throw new LlmError8("trae: agent-v3 frame too large", "STREAM_CUT");
+          if (terminal !== void 0 && buffer.trim() === "" && currentEvent === "" && currentData.trim() === "") {
+            settle2();
+            break;
+          }
+          if (eof) {
+            settle2();
+            break;
+          }
+        }
+        if (!closed) settle2();
+      } catch (error) {
+        if (!closed) {
+          closed = true;
+          slots.clear();
+          options.onError?.();
+          controller.error(error);
+        }
+      } finally {
+        try {
+          await reader.cancel().catch(() => {
+          });
+        } catch {
+        }
+        try {
+          reader.releaseLock();
+        } catch {
+        }
+      }
+    },
+    cancel() {
+      closed = true;
+      slots.clear();
+      options.onError?.();
+      return reader.cancel().catch(() => {
+      });
+    }
+  });
+  const headers = new Headers(response.headers);
+  headers.set("content-type", "text/event-stream");
+  headers.delete("content-length");
+  headers.delete("content-encoding");
+  return new Response(stream, { status: 200, headers });
+}
+
+
+// vendor/channel-pack/src/trae-agent-v5.ts
+
+
+// vendor/channel-pack/src/trae-agent-v3-history.ts
+var TTL = 30 * 6e4;
+var MAX_SESSIONS = 512;
+var MAX_DIAGNOSTIC_MESSAGES = 128;
+var freshId = () => randomBytes6(12).toString("hex");
+var AgentHistoryIds = class {
+  ids = /* @__PURE__ */ new Set();
+  bytes = 0;
+  valid = true;
+  add(raw) {
+    if (!this.valid) return;
+    const id = typeof raw === "string" ? raw.trim() : Number.isSafeInteger(raw) && raw !== 0 ? String(raw) : "";
+    if (this.ids.has(id)) return;
+    const size = Buffer.byteLength(id);
+    if (!size || size > 256 || this.ids.size >= 512 || this.bytes + size > 32768) {
+      this.valid = false;
+      this.ids.clear();
+      return;
+    }
+    this.bytes += size;
+    this.ids.add(id);
+  }
+  values() {
+    return [...this.ids];
+  }
+};
+function fingerprint(messages, semantics) {
+  return createHash7("sha256").update(semantics).update(JSON.stringify(messages)).digest("hex");
+}
+function messageDigest(message) {
+  return createHash7("sha256").update(JSON.stringify(message)).digest("hex");
+}
+var AgentV3History = class {
+  sessions = /* @__PURE__ */ new Map();
+  open(id, concurrent) {
+    const previous = this.sessions.get(id)?.current;
+    this.sessions.delete(id);
+    if (concurrent) return void 0;
+    const now = Date.now();
+    const lease = {
+      previous: previous && now - previous.updated < TTL ? previous : void 0,
+      valid: () => this.sessions.get(id) === lease
+    };
+    this.sessions.set(id, lease);
+    if (this.sessions.size > MAX_SESSIONS) this.sessions.delete(this.sessions.keys().next().value);
+    return lease;
+  }
+};
+function planAgentV3Turn(options) {
+  const { lease, account, baseSession, incremental, messages, semantics, pureText, retry } = options;
+  const reusable = !!account && lease !== void 0 && lease.valid();
+  const previous = reusable && !retry && lease.previous?.account === account ? lease.previous : void 0;
+  if (lease) lease.previous = void 0;
+  const task = previous?.task && options.toolResults.some((result) => previous.task.pendingToolCallIds.includes(result.toolCallId)) ? previous.task : void 0;
+  const snapshot = incremental && pureText && !task ? previous?.snapshot : void 0;
+  const tail = snapshot ? messages.slice(snapshot.covered) : [];
+  const resume = snapshot && tail.length > 0 && tail.every((m) => m.role === "user") && snapshot.prefix === fingerprint(messages.slice(0, snapshot.covered), semantics) ? snapshot : void 0;
+  const conversationId = task?.conversationId ?? resume?.conversation ?? (incremental ? freshId() : options.baseConversation);
+  const rotate = retry || incremental && !resume && !task || (previous?.uses ?? 0) >= 3;
+  const sessionId = task?.sessionId ?? (rotate ? freshId() : previous?.sessionId ?? baseSession ?? freshId());
+  const ids = new AgentHistoryIds();
+  for (const id of resume?.ids ?? []) ids.add(id);
+  const baseIds = ids.values();
+  const state = {
+    account,
+    sessionId,
+    uses: task ? previous.uses : rotate ? 1 : (previous?.uses ?? 0) + 1,
+    updated: Date.now(),
+    lastMismatchAt: previous?.lastMismatchAt
+  };
+  if (snapshot && !resume && (state.lastMismatchAt === void 0 || state.updated - state.lastMismatchAt >= TTL)) {
+    state.lastMismatchAt = state.updated;
+    const mismatch = snapshot.diagnostics.findIndex((digest, index) => index >= messages.length || messageDigest(messages[index]) !== digest);
+    const reason = mismatch < 0 ? "\u57FA\u7EBF\u6216\u65B0\u589E\u6D88\u606F\u4E0D\u5339\u914D" : `\u9996\u5904\u5DEE\u5F02\u5728\u7B2C ${mismatch + 1} \u6761`;
+    options.warn?.(`trae: agent-v3 \u5386\u53F2\u5DF2\u91CD\u5EFA\uFF08${reason}\uFF0C\u539F\u6D88\u606F\u6570=${snapshot.covered}\uFF09`);
+  }
+  if (reusable) lease.current = state;
+  let complete = false;
+  let pending;
+  let answer = "";
+  let textOnly = true;
+  return {
+    conversationId,
+    sessionId,
+    task,
+    messages: resume ? tail : messages,
+    historyIds: baseIds,
+    translate: {
+      conversationId,
+      onHistory: (id) => ids.add(id),
+      onComplete(context) {
+        complete = true;
+        pending = context;
+      },
+      onError() {
+        complete = false;
+        pending = void 0;
+      }
+    },
+    block(block) {
+      if (block.type === "text") answer += block.text ?? "";
+      else textOnly = false;
+    },
+    accept(kind) {
+      if (!complete || !lease?.valid() || lease.current !== state) return;
+      state.updated = Date.now();
+      if (kind === "tool-calls" && pending) {
+        state.task = { ...pending, sessionId };
+        return;
+      }
+      if (!incremental || !pureText || task || pending || !textOnly || !answer.trim() || kind !== "stop") return;
+      const merged = ids.values();
+      if (!ids.valid || merged.length <= baseIds.length) return;
+      const baseline = [...messages, { role: "assistant", content: answer }];
+      state.snapshot = {
+        ids: merged,
+        covered: baseline.length,
+        prefix: fingerprint(baseline, semantics),
+        diagnostics: baseline.slice(0, MAX_DIAGNOSTIC_MESSAGES).map(messageDigest),
+        conversation: conversationId,
+        logged: !!resume
+      };
+      if (resume && !resume.logged) {
+        options.warn?.(`trae: agent-v3 \u589E\u91CF\u7EED\u4F20\u5DF2\u751F\u6548\uFF08history_ids=${baseIds.length}\uFF0C\u672C\u6B21\u53EA\u53D1 ${tail.length} \u6761\u6D88\u606F\uFF09`);
+      }
+    }
+  };
+}
+
+
+// vendor/channel-pack/src/trae-agent-v5-template.ts
+var TRAE_AGENT_V5_TEMPLATE_JSON = String.raw`
+{
+  "run_context": {
+    "agent": {
+      "agent_type": "solo_agent",
+      "agent_id": "solo_agent",
+      "agent_name": "Agent",
+      "model_name": "PLACEHOLDER_MODEL",
+      "config_name": "PLACEHOLDER_MODEL",
+      "function": "solo_agent",
+      "is_custom_model": false,
+      "provider": "",
+      "mode_type": 0,
+      "config_source": 1,
+      "access_type": 0
+    },
+    "capabilities": {
+      "available_tool_list": [],
+      "mcp_tool_names": {},
+      "mcp_tools": [],
+      "sub_session_agent_groups": {},
+      "skills": [],
+      "available_plugins": [],
+      "connectors": [],
+      "authorization_service_mode": "connector",
+      "supports_server_skills": true,
+      "mcp_folder_base_path": ""
+    },
+    "base_render_context": {
+      "render_context": {
+        "variables": "{\"agent_type\":\"solo_agent\",\"approvals_reviewer\":\"user\",\"assistant_onboarding_first_user_input\":false,\"assistant_onboarding_messages\":\"\",\"available_terminals\":\"\",\"available_terminals_count\":5,\"badge_clickable\":true,\"blacklist_commands\":\"rm, unlink, shred, del, erase, rd, rmdir, ri, Remove-Item, /find\\\\s.*(-delete|(-exec|-execdir|-ok)\\\\s+(rm|rmdir|unlink|shred|del))\\\\b/i, /\\\\[System\\\\.IO\\\\.\\\\w+\\\\]::Delete\\\\(.*\\\\)/i, /git\\\\s.*(-f|--hard|--fd|--force|-D|-d|--delete)\\\\b/i, /git\\\\s.*(filter-branch|filter-repo|rebase|restore|checkout|clean|stash\\\\s+(drop|clear))\\\\b/i, /(mysql[_\\\\-A-Za-z0-9]*|mariadb[_\\\\-A-Za-z0-9]*|psql|pg_[_\\\\-A-Za-z0-9]*|sqlplus|sqlcmd|mssql-cli|mongo[_\\\\-A-Za-z0-9]*|redis-cli|hbase|cqlsh)\\\\s+.*(alter|delete|drop|truncate|remove|del|destroy|purge|clear|flush|unlink|flushdb|flushall|hdel|srem|zrem).*/i, dd, truncate, mv, copy, xcopy, cpi, copy-item, mi, move, move-item, Set-Content, Out-File, kill, chmod, /mkfs.\\\\w+\\\\b/, /curl\\\\s.*\\\\|\\\\s*(bash|sh|zsh)/i, /wget\\\\s.*\\\\|\\\\s*(bash|sh|zsh)/i, /sudo\\\\s+(rm|chmod|chown|mkfs|dd|shred)/i, killall, pkill, chown\",\"chat_memory_folder\":\"\",\"computer_use_exec_version\":1,\"conversation_name\":\"New chat\",\"current_time\":\"20261227 03:34:46, Sunday, UTC+0\",\"date\":\"2026-12-27\",\"disable_prompt_selected_code\":false,\"empty_todo_list\":true,\"enable_dynamic_ui\":true,\"enable_dynamic_ui_with_user_preference\":true,\"enable_todo_list\":true,\"environment_context\":\"\",\"external_memory_context\":\"{\\\"schemaVersion\\\": 1, \\\"requestId\\\": \\\"PLACEHOLDER_USER_MESSAGE_ID\\\", \\\"settingsRevision\\\": 0, \\\"enabled\\\": false, \\\"status\\\": \\\"disabled\\\", \\\"text\\\": \\\"\\\"}\",\"finish_tool_name\":\"finish\",\"global_rule\":\"\",\"has_terminal_info\":true,\"home_dir\":\"/root\",\"input\":\"PLACEHOLDER_PROMPT\",\"is_command\":false,\"is_git_sandbox\":false,\"is_inline_chat\":false,\"is_remote_req\":false,\"is_solo_mode\":true,\"is_use_npmmirror\":\"false\",\"is_workspace_folder_changed\":false,\"is_worktree\":false,\"language_settings\":\"zh-cn\",\"locale\":\"en\",\"max_terminals_count\":5,\"os_version\":\"Windows 11 Pro for Workstations\",\"project_assistant_onboarding_first_user_input\":false,\"project_chat_memory_folder\":\"\",\"project_id_for_chat_memory\":\"\",\"project_name\":\"\",\"raw_input\":\"PLACEHOLDER_PROMPT\",\"response_can_be_text\":false,\"runtime_environment_context\":\"\",\"sandbox_mode_enabled\":\"false\",\"system_type\":\"Windows\",\"terminal_shell_type\":\"powershell5\",\"text_to_image_url\":\"https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image\",\"unique_user_id\":\"PLACEHOLDER_UID\",\"upload_dir\":\"\",\"user_data_dir\":\"\",\"user_timezone\":\"Asia/Shanghai\",\"workspace_folder\":\"\",\"workspace_folders\":\"\",\"workspace_id\":\"\",\"workspace_path\":\"\",\"workspace_rule\":\"\"}"
+      },
+      "extra_config": {
+        "enable_todo_list": true,
+        "enable_core_memory": false,
+        "enable_ask_user_question_tool_user_config": true,
+        "enable_init_command_user_config": false,
+        "enable_chat_memory_user_config": true,
+        "hooks_configured": false,
+        "enable_cloud_memory_client_config": false
+      }
+    },
+    "observation": {
+      "session_type": "side_chat"
+    },
+    "history_message_limit": 1000
+  },
+  "history_id_list": [],
+  "input": {
+    "user_message": {
+      "messages": [
+        {
+          "type": "text",
+          "text_content": "PLACEHOLDER_PROMPT"
+        }
+      ],
+      "materials": {
+        "references": {
+          "current_file": null,
+          "hash_files": null,
+          "hash_codes": null,
+          "hash_folder_paths": null,
+          "hash_code_browser_selections": null,
+          "hash_log_messages": null,
+          "workspace_contexts": null,
+          "selected_code_snippets": null,
+          "terminal_selections": null,
+          "unit_test_target": null,
+          "user_interaction_contexts": null,
+          "document_contexts": null,
+          "search_reference_data": null,
+          "code_language_environment": null,
+          "file_changes_summary": null,
+          "hash_folder_ls_paths": null,
+          "lint_errors": null,
+          "hash_rules": null,
+          "file_changes_context": null,
+          "resolved_slash_commands": null,
+          "chat_memory_context": null,
+          "user_uploaded_files": null,
+          "user_comment_text_data": null,
+          "user_comment_sheet_data": null,
+          "hooks": null,
+          "scheduled_task_context": null,
+          "artifact_refs": null,
+          "lark_doc_refs": null,
+          "lark_contact_refs": null,
+          "conversation_selections": null,
+          "message_references": null
+        },
+        "chat_memory_context": {
+          "user_profile": null,
+          "project_memory": null,
+          "recent_topics": []
+        },
+        "goal": {
+          "reason": 4
+        },
+        "session_initial_items": null
+      },
+      "skill_list_changed": false
+    }
+  },
+  "turn_context": {
+    "todo_list": [],
+    "explicit_skill_names": [],
+    "is_user_retry": false,
+    "todo_list_source": "todo"
+  },
+  "options": {
+    "reasoning_effort_level": "high"
+  },
+  "render_state": {
+    "current_mode": "",
+    "plan_mode_activated": false,
+    "notify_user_status": ""
+  },
+  "turn": {
+    "user_message_id": "PLACEHOLDER_USER_MESSAGE_ID",
+    "conversation_id": "PLACEHOLDER_CONVERSATION_ID",
+    "agent_run_id": "arun_PLACEHOLDER_AGENT_RUN_ID"
+  },
+  "biz_context": {
+    "repo_urls": null,
+    "window_type": "Agent"
+  },
+  "compaction_capabilities": {
+    "recovery": true,
+    "precompute": true,
+    "finish_idle_precompute": true,
+    "sync_wait_async": true
+  },
+  "output_length_recovery_supported": true,
+  "trustlayer_context": {}
+}
+`;
+
+
+// vendor/channel-pack/src/trae-agent-v5.ts
+var TRAE_AGENT_V5_PATH = "/api/agent/v5/generate";
+var TRAE_AGENT_V5_DEFAULT_MODEL = "deepseek-v4.1-flash";
+var TRAE_AGENT_V5_INPUT_TOKEN_BUDGET = 18e4;
+var TRAE_AGENT_V5_MAX_DISCOVERY_ROUNDS = 10;
+var TRAE_AGENT_V5_STALL_MS = 12e4;
+var TOOL_DISCOVERY = /* @__PURE__ */ new Set(["ToolSearch", "DeferExecuteTool"]);
+var V5_BRIDGE_NOTE = `
+
+[System note: This is a flattened transcript of an ongoing IDE session. Continue from the last message. If you need a tool, call ToolSearch first, then call DeferExecuteTool with {"toolName":"<name>","params":{...}}; never call tools such as bash/read/write directly by name. Do not reply with a generic request for a task; continue the user's work.]`;
+var V5_MODEL_ALIAS = {
+  Doubao_1_6: "Doubao-Seed-Code",
+  "doubao-for-auto": "Doubao-Seed-Code"
+};
+function asRecord3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
+}
+function declaredAgentV5Tools(tools) {
+  const out = /* @__PURE__ */ new Map();
+  if (!Array.isArray(tools)) return out;
+  for (const raw of tools) {
+    const record = asRecord3(raw);
+    if (record === void 0) continue;
+    const fn = asRecord3(record["function"]) ?? record;
+    const name2 = fn["name"];
+    if (typeof name2 !== "string" || !name2 || name2.trim() !== name2 || TOOL_DISCOVERY.has(name2)) continue;
+    if (out.has(name2)) invalidTool();
+    const params = fn["parameters"];
+    out.set(name2, {
+      name: name2,
+      description: String(fn["description"] ?? ""),
+      parameters: typeof params === "string" ? params : JSON.stringify(params ?? { type: "object", properties: {} })
+    });
+  }
+  return out;
+}
+function invalidTool() {
+  throw new LlmError9("trae: \u65E0\u6CD5\u786E\u8BA4\u5DE5\u5177\u58F0\u660E\u3001\u8C03\u7528\u7F16\u53F7\u6216\u5B8C\u6574\u53C2\u6570\u3002", "TOOL_ARGUMENTS_INVALID");
+}
+function resolveDeclared(tools, raw) {
+  const exact = tools.get(raw);
+  const alias = raw.startsWith("client_") ? tools.get(raw.slice(7)) : void 0;
+  if (exact && alias) invalidTool();
+  return exact ?? alias;
+}
+function textOfContent2(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return content === void 0 || content === null ? "" : String(content);
+  const parts = [];
+  for (const item of content) {
+    if (typeof item === "string") parts.push(item);
+    else {
+      const rec = asRecord3(item);
+      if (rec === void 0) continue;
+      const t = String(rec["type"] ?? "");
+      if (t === "text" || t === "input_text" || t === "output_text" || rec["text"] !== void 0) {
+        const value = String(rec["text"] ?? rec["text_content"] ?? "");
+        if (value !== "") parts.push(value);
+      } else if (rec["image_url"] !== void 0 || t === "image" || t === "image_url") {
+        parts.push("[\u56FE\u7247]");
+      }
+    }
+  }
+  return parts.join("\n");
+}
+function charCost(code) {
+  return code >= 11904 && code <= 40959 || code >= 63744 && code <= 64255 || code >= 65072 && code <= 65103 || code >= 65280 && code <= 65519 ? 0.6 : 0.2;
+}
+function estimateAgentV5Tokens(text) {
+  let n = 0;
+  for (let i = 0; i < text.length; i += 1) n += charCost(text.charCodeAt(i));
+  return Math.ceil(n);
+}
+function tailWithinBudget(text, budget) {
+  let at = text.length;
+  for (let left = budget; at > 0; at -= 1) {
+    left -= charCost(text.charCodeAt(at - 1));
+    if (left < 0) break;
+  }
+  const c = text.charCodeAt(at);
+  return text.slice(c >= 56320 && c <= 57343 ? at + 1 : at);
+}
+function flattenAgentV5Messages(messages) {
+  const system = [];
+  const blocks = [];
+  const toolNames = /* @__PURE__ */ new Map();
+  for (const raw of messages) {
+    const m = asRecord3(raw);
+    if (m === void 0) continue;
+    for (const call of Array.isArray(m["tool_calls"]) ? m["tool_calls"] : []) {
+      const c = asRecord3(call);
+      const fn = asRecord3(c?.["function"]);
+      if (c?.["id"] && fn?.["name"]) toolNames.set(String(c["id"]), String(fn["name"]));
+    }
+  }
+  for (const raw of messages) {
+    const m = asRecord3(raw);
+    if (m === void 0) continue;
+    const role = String(m["role"] ?? "user").toLowerCase();
+    const text = textOfContent2(m["content"]);
+    if (role === "system" || role === "developer") {
+      if (text.trim() !== "") system.push(text.trim());
+      continue;
+    }
+    if (role === "user") {
+      blocks.push("User: " + text);
+    } else if (role === "assistant") {
+      let line2 = text.trim() === "" ? "Assistant:" : "Assistant: " + text;
+      for (const rawCall of Array.isArray(m["tool_calls"]) ? m["tool_calls"] : []) {
+        const c = asRecord3(rawCall);
+        const fn = asRecord3(c?.["function"]) ?? c ?? {};
+        const name2 = String(fn["name"] ?? "").trim();
+        const rawArgs = fn["arguments"];
+        const args = typeof rawArgs === "string" ? rawArgs : JSON.stringify(rawArgs ?? {});
+        line2 += `
+[Assistant called tool ${name2} (call_id=${String(c?.["id"] ?? "")}) with arguments: ${args}]`;
+      }
+      blocks.push(line2);
+    } else if (role === "tool" || role === "function") {
+      const id = String(m["tool_call_id"] ?? m["call_id"] ?? "");
+      const name2 = String(m["name"] ?? toolNames.get(id) ?? "");
+      blocks.push(`Tool result (call_id=${id}${name2 !== "" ? ", name=" + name2 : ""}):
+` + text);
+    } else {
+      blocks.push(`${role}: ${text}`);
+    }
+  }
+  const prompt = blocks.join("\n\n");
+  return system.length > 0 ? `${system.join("\n\n")}
+
+${prompt}` : prompt;
+}
+function fitAgentV5Prompt(messages, prompt, budget) {
+  if (estimateAgentV5Tokens(prompt) <= budget) return prompt;
+  const sys = [];
+  const rest = [];
+  for (const m of messages) {
+    const role = String(asRecord3(m)?.["role"] ?? "user").toLowerCase();
+    if (role === "system" || role === "developer") sys.push(m);
+    else rest.push(m);
+  }
+  const cost = (m) => estimateAgentV5Tokens(flattenAgentV5Messages([m])) + 10;
+  const costs = rest.map(cost);
+  let left = budget - sys.reduce((n, m) => n + cost(m), 0) - 10;
+  let keepFirst = rest.length > 1 && costs[0] <= left / 4;
+  if (keepFirst) left -= costs[0];
+  let from = rest.length;
+  while (from > (keepFirst ? 1 : 0) && costs[from - 1] <= left) left -= costs[--from];
+  if (rest.length > 0 && from === rest.length) from -= 1;
+  const assemble = () => flattenAgentV5Messages([
+    ...sys,
+    ...from > (keepFirst ? 1 : 0) ? [{ role: "system", content: "[Earlier messages were omitted.]" }] : [],
+    ...keepFirst ? [rest[0]] : [],
+    ...rest.slice(from)
+  ]);
+  let out = assemble();
+  for (let over; (over = estimateAgentV5Tokens(out) - budget) > 0 && (keepFirst || from < rest.length - 1); out = assemble()) {
+    if (from === rest.length - 1) keepFirst = false;
+    while (over > 0 && from < rest.length - 1) over -= costs[from++];
+  }
+  if (estimateAgentV5Tokens(out) <= budget) return out;
+  const sysText = flattenAgentV5Messages(sys);
+  const leftForTail = budget - estimateAgentV5Tokens(sysText) - 2;
+  if (leftForTail < 1) throw new LlmError9("trae: system \u6307\u4EE4\u8D85\u8FC7 v5 \u8F93\u5165\u9884\u7B97\u3002", "INVALID_REQUEST");
+  return sysText + tailWithinBudget(flattenAgentV5Messages(rest), leftForTail);
+}
+function effortLevel(effort) {
+  switch (String(effort ?? "").toLowerCase()) {
+    case "max":
+    case "xhigh":
+    case "extra_high":
+      return "extra_high";
+    case "low":
+    case "light":
+    case "minimal":
+      return "light";
+    default:
+      return "high";
+  }
+}
+function normalizeV5Model(model) {
+  const raw = model.trim().replace(/^trae-cn\//i, "");
+  const cfg = Object.hasOwn(V5_MODEL_ALIAS, raw) ? V5_MODEL_ALIAS[raw] : raw;
+  return cfg === "" ? TRAE_AGENT_V5_DEFAULT_MODEL : cfg;
+}
+function beijingClock(now = /* @__PURE__ */ new Date()) {
+  const date = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(now);
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Shanghai", weekday: "long" }).format(now);
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  }).format(now);
+  return { date, stamp: `${date} ${time}, ${weekday}, UTC+8` };
+}
+function buildAgentV5Body(options, tools, scale = 1) {
+  const system = typeof options.system === "string" ? options.system.trim() : "";
+  const rawMessages = system === "" ? options.messages : [{ role: "system", content: system }, ...options.messages];
+  const umid = randomBytes7(12).toString("hex");
+  const t = JSON.parse(TRAE_AGENT_V5_TEMPLATE_JSON.replaceAll("PLACEHOLDER_USER_MESSAGE_ID", umid));
+  t["turn"] = {
+    user_message_id: umid,
+    conversation_id: randomBytes7(32).toString("hex"),
+    agent_run_id: `arun_${randomBytes7(10).toString("hex")}`
+  };
+  const agent = t["run_context"]["agent"];
+  const model = normalizeV5Model(options.model);
+  agent["model_name"] = model;
+  agent["config_name"] = model;
+  t["options"]["reasoning_effort_level"] = effortLevel(options.reasoningEffort);
+  const cap = t["run_context"]["capabilities"];
+  if (tools.size > 0) {
+    cap["available_tool_list"] = ["ToolSearch", "DeferExecuteTool"];
+    cap["mcp_tool_names"] = { client: [...tools.keys()] };
+    cap["mcp_tools"] = [{
+      server_name: "client",
+      server_label: null,
+      description: null,
+      defer_loading_server_name: "client",
+      tools: [...tools.values()].map((fn) => ({
+        name: fn.name,
+        label: null,
+        full_label: fn.name,
+        description: fn.description,
+        input_schema: fn.parameters
+      }))
+    }];
+  } else {
+    cap["available_tool_list"] = [];
+    cap["mcp_tool_names"] = {};
+    cap["mcp_tools"] = [];
+  }
+  const note = tools.size ? V5_BRIDGE_NOTE : "";
+  const budget = Math.floor(TRAE_AGENT_V5_INPUT_TOKEN_BUDGET * scale) - 200 - estimateAgentV5Tokens(JSON.stringify(cap)) - estimateAgentV5Tokens(note);
+  if (budget < 1) throw new LlmError9("trae: \u5DE5\u5177\u58F0\u660E\u8D85\u8FC7 v5 \u8F93\u5165\u9884\u7B97\u3002", "INVALID_REQUEST");
+  const prompt = fitAgentV5Prompt(rawMessages, flattenAgentV5Messages(rawMessages), budget) + note;
+  const um = t["input"]["user_message"];
+  um["messages"] = [
+    { type: "text", text_content: prompt },
+    ...(options.imageIds ?? []).map((image_id) => ({ type: "image", image_id }))
+  ];
+  t["history_id_list"] = [];
+  const rc = t["run_context"]["base_render_context"]["render_context"];
+  const variables = JSON.parse(String(rc["variables"]));
+  const clock = beijingClock();
+  variables["input"] = prompt;
+  variables["raw_input"] = prompt;
+  variables["unique_user_id"] = options.identity.deviceId;
+  variables["date"] = clock.date;
+  variables["current_time"] = clock.stamp;
+  rc["variables"] = JSON.stringify(variables);
+  return t;
+}
+function toolSearchResultText(names, tools) {
+  const list = Array.isArray(names) ? names : [names];
+  const items = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const rawName of list) {
+    const fn = resolveDeclared(tools, String(rawName ?? ""));
+    if (fn === void 0 || seen.has(fn.name)) continue;
+    seen.add(fn.name);
+    let pretty = fn.parameters;
+    try {
+      pretty = JSON.stringify(JSON.parse(fn.parameters), null, 2);
+    } catch {
+    }
+    items.push(`## ${fn.name}
+${fn.description}
+
+Parameters:
+\`\`\`json
+${pretty}
+\`\`\``);
+  }
+  if (items.length === 0) {
+    for (const fn of [...tools.values()].slice(0, 40)) {
+      let pretty = fn.parameters;
+      try {
+        pretty = JSON.stringify(JSON.parse(fn.parameters), null, 2);
+      } catch {
+      }
+      items.push(`## ${fn.name}
+${fn.description}
+
+Parameters:
+\`\`\`json
+${pretty}
+\`\`\``);
+    }
+  }
+  if (items.length === 0) return "No tools are available to this client.";
+  return `Found ${items.length} tool(s). Use DeferExecuteTool to invoke them.
+
+` + items.join("\n\n");
+}
+var MAX_ARGS_BYTES = 256 * 1024;
+var MAX_FRAME_BYTES = 1024 * 1024;
+var MAX_ERROR_BYTES = 64 * 1024;
+var MAX_CALLS = 128;
+function toolArguments(json) {
+  if (Buffer.byteLength(json) > MAX_ARGS_BYTES) invalidTool();
+  let value;
+  try {
+    value = asRecord3(JSON.parse(json));
+  } catch {
+    invalidTool();
+  }
+  if (!value) invalidTool();
+  validateToolKeys(json);
+  return value;
+}
+function validateToolKeys(json) {
+  const keys = [];
+  for (const match of json.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}\[\]]/g)) {
+    const token = match[0];
+    if (token === "{" || token === "[") {
+      if (keys.length >= 32) invalidTool();
+      keys.push(/* @__PURE__ */ new Set());
+    } else if (token === "}" || token === "]") {
+      keys.pop();
+    } else if (token.endsWith(":")) {
+      const key = JSON.parse(token.slice(0, -1));
+      const current = keys.at(-1);
+      if (current.has(key) || key === "__proto__" || key === "constructor" || key === "prototype") invalidTool();
+      current.add(key);
+    }
+  }
+}
+function oneField(args, names) {
+  const keys = names.filter((key) => Object.hasOwn(args, key));
+  if (keys.length !== 1) invalidTool();
+  return args[keys[0]];
+}
+function unwrapCalls(slots, tools) {
+  const real = [];
+  const searches = [];
+  if (!slots.size || !tools.size) invalidTool();
+  for (const { id, name: name2, pieces } of slots.values()) {
+    let args = toolArguments(pieces.join(""));
+    if (name2 === "ToolSearch") {
+      searches.push({ id, args });
+      continue;
+    }
+    let target = name2;
+    if (name2 === "DeferExecuteTool") {
+      target = oneField(args, ["toolName", "tool_name", "name"]);
+      const params = oneField(args, ["params", "arguments", "input", "args"]);
+      args = typeof params === "string" ? toolArguments(params) : asRecord3(params) ?? invalidTool();
+    }
+    if (typeof target !== "string" || TOOL_DISCOVERY.has(target)) invalidTool();
+    const declared = resolveDeclared(tools, target) ?? invalidTool();
+    real.push({
+      index: real.length,
+      id,
+      type: "function",
+      function: { name: declared.name, arguments: JSON.stringify(args) }
+    });
+  }
+  if (searches.length && real.length) invalidTool();
+  return { real, searches };
+}
+function toolContinuation(base, contextId, history2, searches, tools) {
+  if (!contextId || !history2.valid) throw new LlmError9("trae: \u7F3A\u5C11\u53EF\u7528\u7684 v5 \u5DE5\u5177\u4E0A\u4E0B\u6587\u3002", "STREAM_CUT");
+  let bytes = 0;
+  const results = searches.map(({ id, args }) => {
+    const content = toolSearchResultText(args.tool_names ?? args.names ?? args.tool_name ?? args.query ?? [], tools);
+    bytes += Buffer.byteLength(content);
+    if (bytes > MAX_FRAME_BYTES) invalidTool();
+    return { tool_call_id: id, tool_name: "ToolSearch", status: "success", content, is_truncated: false };
+  });
+  return {
+    context_id: contextId,
+    history_id_list: history2.values(),
+    input: { tool_results: { results, materials: { goal: { reason: 4 }, session_initial_items: null } } },
+    turn_context: base.turn_context,
+    options: base.options,
+    render_state: base.render_state,
+    turn: base.turn,
+    biz_context: base.biz_context,
+    compaction_capabilities: base.compaction_capabilities,
+    output_length_recovery_supported: true,
+    trustlayer_context: {}
+  };
+}
+var malformed = () => new LlmError9("trae: v5 \u54CD\u5E94\u4E0D\u5B8C\u6574\u6216\u8D85\u51FA\u534F\u8BAE\u9650\u5236\u3002", "STREAM_CUT");
+function parseFrame_trae329(part, httpError, terminal = false) {
+  if (!part.trim()) return;
+  let event = "";
+  let data = "";
+  if (part.trimStart().startsWith("{")) {
+    data = part;
+    event = "error";
+  } else {
+    for (const line2 of part.split(/\r?\n/)) {
+      if (line2.startsWith("event:")) event = line2.slice(6).trim();
+      if (line2.startsWith("data:")) data += line2.slice(5).trimStart();
+    }
+    if (!data && !event && part.trimStart().startsWith(":")) return;
+    if (!data && httpError && !terminal) return { event: "error", row: { message: part } };
+  }
+  if (!data && !event) return;
+  const trailer = terminal && event !== "token_usage" && event !== "error" && event !== "request_completion";
+  if ((httpError || event === "error") && Buffer.byteLength(part) > MAX_ERROR_BYTES) throw malformed();
+  let row;
+  try {
+    row = asRecord3(JSON.parse(data));
+  } catch {
+    if (trailer) return;
+    if (event === "tool_call_delta") invalidTool();
+    throw malformed();
+  }
+  if (!row && trailer) return;
+  if (!row) throw malformed();
+  event ||= String(row.event ?? row.type ?? "");
+  if (event === "tool_call_delta" || event === "request_completion") validateToolKeys(data);
+  return { event, row };
+}
+async function* readV5Frames(response, signal) {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    if (response.ok) throw malformed();
+    return;
+  }
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let pending = "";
+  let received = 0;
+  let terminal = false;
+  const cancel = () => {
+    void reader.cancel().catch(() => {
+    });
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const errorBody = !response.ok || /application\/json/i.test(response.headers.get("content-type") ?? "");
+    const deadline = Date.now() + 5e3;
+    while (!terminal) {
+      const timeout = errorBody || pending.trimStart().startsWith("{") ? deadline - Date.now() : TRAE_AGENT_V5_STALL_MS;
+      if (timeout <= 0) throw malformed();
+      const result = await readWithIdleTimeout(reader, timeout, "trae-v5", signal).catch((error) => {
+        if (received > 0) throw error;
+        throw v5NetworkFailure(error, signal);
+      });
+      received += result.value?.byteLength ?? 0;
+      if (errorBody && received > MAX_ERROR_BYTES) throw malformed();
+      pending += decoder.decode(result.value, { stream: !result.done });
+      const json = pending.trimStart().startsWith("{");
+      if (json && Buffer.byteLength(pending) > MAX_ERROR_BYTES) throw malformed();
+      if (json) {
+        if (!pending.trimEnd().endsWith("}") && !result.done) continue;
+        let row;
+        try {
+          row = asRecord3(JSON.parse(pending));
+        } catch {
+          if (!result.done) continue;
+        }
+        if (!row) throw malformed();
+        yield { event: "error", row };
+        break;
+      }
+      if (result.done) pending += "\n\n";
+      let offset = 0;
+      for (const sep of pending.matchAll(/\r?\n[ \t]*\r?\n/g)) {
+        const part = pending.slice(offset, sep.index);
+        offset = sep.index + sep[0].length;
+        if (Buffer.byteLength(part) > MAX_FRAME_BYTES) throw malformed();
+        const frame = parseFrame_trae329(part, !response.ok, terminal);
+        if (!frame) continue;
+        const code = Number(frame.row.code ?? frame.row.Code ?? asRecord3(frame.row.data)?.code);
+        if (frame.event === "request_completion" || frame.event === "error" || frame.row.error || asRecord3(frame.row.ResponseMetadata)?.Error || code > 0 && code !== 200) {
+          terminal = true;
+        }
+        yield frame;
+      }
+      pending = pending.slice(offset);
+      if (Buffer.byteLength(pending) > MAX_FRAME_BYTES) throw malformed();
+      if (terminal && pending.trim()) {
+        const tail = parseFrame_trae329(pending, !response.ok, true);
+        if (tail) yield tail;
+      }
+      if (result.done) break;
+    }
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    cancel();
+    reader.releaseLock();
+  }
+}
+var AgentV5Refusal = class extends Error {
+  constructor(status, code, kind, retryAfter, action, committed) {
+    super("trae: agent-v5 " + (kind === "access-rejected" ? "access_rejected [U002]" : kind) + " (HTTP " + status + (code === void 0 ? "" : ", code=" + code) + ")");
+    this.status = status;
+    this.code = code;
+    this.kind = kind;
+    this.retryAfter = retryAfter;
+    this.action = action;
+    this.committed = committed;
+  }
+};
+function refusal(response, row, committed) {
+  const fields = traeErrorFields(row);
+  const { code, message = "" } = fields;
+  const nested = asRecord3(row.error) ?? asRecord3(asRecord3(row.ResponseMetadata)?.Error);
+  const embedded = Number(nested?.status ?? nested?.status_code ?? row.status_code ?? row.statusCode ?? (Number.isInteger(Number(row.status)) ? row.status : void 0) ?? traeEmbeddedClientStatus(message) ?? code);
+  const status = ![401, 403, 429].includes(response.status) && Number.isInteger(embedded) && embedded >= 400 && embedded < 600 ? embedded : response.status;
+  const kind = classifyTraeFields(status, fields);
+  const retry = response.headers.get("retry-after") ?? String(nested?.retry_after ?? row.retry_after ?? row.retryAfter ?? "");
+  const retryAfter = /^\d{1,9}$/.test(retry) || retry.length < 64 && Number.isFinite(Date.parse(retry)) ? retry : null;
+  let action = "stop";
+  if (!committed && (status < 300 || [400, 404, 405, 422, 501].includes(status) || status >= 500 && code === 59e5) && ["none", "client", "not-found", "server"].includes(kind) && code !== 1001 && !/access_rejected|unauth|forbidden|invalid.token|quota|rate.limit|permission.denied/i.test(message)) {
+    if (code === 4026) action = "reduce";
+    else if (code === 59e5 || [404, 405, 501].includes(status) && (code === void 0 || code === status)) action = "fallback";
+  }
+  return new AgentV5Refusal(status, code, kind, retryAfter, action, committed);
+}
+var encoder_trae329 = new TextEncoder();
+var eventBytes = (event, data) => encoder_trae329.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n");
+var usageKeys = ["prompt_tokens", "completion_tokens", "reasoning_tokens", "cache_read_input_tokens", "total_tokens"];
+function collectV5Usage(row, tokenEvent, previous, current, mark) {
+  let updated = false;
+  observeTraePayload(row, tokenEvent, (usage) => {
+    for (const key of usageKeys) {
+      const n = Number(usage[key]);
+      if (Number.isSafeInteger(n) && n > (current[key] ?? 0)) {
+        current[key] = n;
+        updated = true;
+        mark();
+      }
+    }
+  }, mark);
+  if (!updated) return;
+  const total = {};
+  for (const key of usageKeys) total[key] = (previous[key] ?? 0) + (current[key] ?? 0);
+  total.total_tokens = Math.max(total.total_tokens, total.prompt_tokens + total.completion_tokens);
+  return total;
+}
+function v5NetworkFailure(error, signal) {
+  signal.throwIfAborted();
+  if (error instanceof LlmError9) return error;
+  if (error instanceof Error && error.name === "AbortError") return new LlmError9("trae: v5 \u8BF7\u6C42\u5DF2\u53D6\u6D88\u3002", "ABORTED");
+  const timeout = error instanceof Error && error.name === "TimeoutError" || asRecord3(error)?.code === "TIMEOUT";
+  return new LlmError9("trae: v5 \u7F51\u7EDC\u4F20\u8F93\u5931\u8D25\u3002", timeout ? "TIMEOUT" : "TRANSPORT");
+}
+function v5FinishReason(frame, hasCalls) {
+  const { status, finish_reason: finish, stop_reason: stop } = frame;
+  if (status !== void 0 && status !== "completed") return "";
+  if (finish !== void 0 && stop !== void 0 && finish !== stop) return "";
+  if (status === "completed" && finish === void 0 && stop === void 0) return hasCalls ? "tool_calls" : "stop";
+  const reason = finish ?? stop;
+  return typeof reason === "string" ? reason : "";
+}
+async function* generateV5(options, signal, budget) {
+  const tools = declaredAgentV5Tools(options.tools);
+  let committed = false;
+  const mark = () => {
+    committed = true;
+  };
+  for (; ; ) {
+    const base = buildAgentV5Body(options, tools, budget.reduced ? 0.5 : 1);
+    let payload = base;
+    let contextId = "";
+    const history2 = new AgentHistoryIds();
+    const seenIds = /* @__PURE__ */ new Set();
+    let previous = {};
+    for (; ; ) {
+      signal.throwIfAborted();
+      if (++budget.dispatches > TRAE_AGENT_V5_MAX_DISCOVERY_ROUNDS) throw malformed();
+      const body = JSON.stringify(payload);
+      let response;
+      try {
+        response = await options.fetchImpl(options.origin + TRAE_AGENT_V5_PATH, {
+          method: "POST",
+          redirect: "manual",
+          signal,
+          headers: buildAgentV3Headers(options.identity, options.hints),
+          body
+        });
+      } catch (error) {
+        throw v5NetworkFailure(error, signal);
+      }
+      if (signal.aborted || response.status >= 300 && response.status < 400) {
+        void response.body?.cancel().catch(() => {
+        });
+        signal.throwIfAborted();
+        throw new LlmError9("trae: \u62D2\u7EDD v5 \u91CD\u5B9A\u5411\u3002", "PERMISSION_DENIED", { status: response.status });
+      }
+      const slots = /* @__PURE__ */ new Map();
+      let bytes = 0;
+      let reason;
+      let rejected;
+      const current = {};
+      let aggregate = previous;
+      for await (const { event, row } of readV5Frames(response, signal)) {
+        signal.throwIfAborted();
+        const usage = collectV5Usage(row, event === "token_usage", previous, current, mark);
+        if (usage) {
+          aggregate = usage;
+          yield eventBytes("token_usage", aggregate);
+        }
+        if (event === "token_usage" && !row.error && !row.code && !row.ResponseMetadata) continue;
+        const data = asRecord3(row.data);
+        const envelope = data && (data.error || data.code || data.Code) ? data : row;
+        const { code } = traeErrorFields(envelope);
+        if (event === "error" || envelope.error || asRecord3(envelope.ResponseMetadata)?.Error || code && code !== 200) {
+          if (row.delta || row.content || envelope.delta || envelope.content || event === "tool_call_delta") mark();
+          if (!rejected || refusal(response, rejected, committed).kind !== "access-rejected" && refusal(response, envelope, committed).action === "stop") rejected = envelope;
+          continue;
+        }
+        if (rejected || !response.ok) {
+          if (row.delta || event === "tool_call_delta") mark();
+          rejected ??= row;
+          continue;
+        }
+        if (event === "request_completion") {
+          const next = v5FinishReason(row, slots.size > 0);
+          reason = reason === void 0 || reason === next ? next : "";
+        }
+        if (reason !== void 0) continue;
+        switch (event) {
+          case "context_config":
+            if (typeof row.context_id !== "string" || !row.context_id || Buffer.byteLength(row.context_id) > 512) throw malformed();
+            if (contextId && contextId !== row.context_id) throw malformed();
+            contextId = row.context_id;
+            break;
+          case "history":
+            history2.add(asRecord3(row.history)?.history_id ?? asRecord3(row.history_data)?.history_id ?? row.history_id);
+            if (!history2.valid) throw malformed();
+            break;
+          case "reasoning_delta":
+          case "output_text_delta":
+            if (typeof row.delta !== "string") throw malformed();
+            if (row.delta) {
+              mark();
+              yield eventBytes("output", event === "reasoning_delta" ? { reasoning_content: row.delta } : { response: row.delta });
+            }
+            break;
+          case "tool_call_delta": {
+            const id = row.tool_call_id ?? row.id;
+            if (typeof id !== "string" || !id.trim() || id.trim() !== id || id.length > 256 || !tools.size || row.id !== void 0 && row.id !== id || seenIds.has(id)) invalidTool();
+            const slot2 = slots.get(id) ?? { id, name: "", pieces: [] };
+            const name2 = row.tool_name;
+            if (name2 !== void 0 && name2 !== "") {
+              if (typeof name2 !== "string" || name2.length > 256 || slot2.name && slot2.name !== name2) invalidTool();
+              slot2.name = name2;
+              if (name2 !== "ToolSearch") mark();
+            }
+            if (row.arguments_delta !== void 0) {
+              if (typeof row.arguments_delta !== "string") invalidTool();
+              bytes += Buffer.byteLength(row.arguments_delta);
+              if (bytes > MAX_ARGS_BYTES || slot2.pieces.length >= 8192) invalidTool();
+              if (row.arguments_delta) slot2.pieces.push(row.arguments_delta);
+            }
+            slots.set(id, slot2);
+            if (slots.size > MAX_CALLS) invalidTool();
+            break;
+          }
+        }
+      }
+      signal.throwIfAborted();
+      if (rejected || !response.ok) {
+        const failure = refusal(response, rejected ?? {}, committed || slots.size > 0);
+        if (failure.action === "reduce" && !budget.reduced) {
+          budget.reduced = true;
+          break;
+        }
+        throw failure;
+      }
+      if (!reason) throw malformed();
+      if (reason === "content_filter") throw new LlmError9("trae: v5 \u5185\u5BB9\u53D7\u9650\u3002", "PERMISSION_DENIED");
+      if (reason === "tool_calls") {
+        const { real, searches } = unwrapCalls(slots, tools);
+        if (searches.length) {
+          for (const { id } of searches) seenIds.add(id);
+          payload = toolContinuation(base, contextId, history2, searches, tools);
+          previous = aggregate;
+          continue;
+        }
+        yield eventBytes("output", { tool_calls: real });
+      } else {
+        if (slots.size) invalidTool();
+        if (reason !== "stop" && reason !== "length") throw malformed();
+      }
+      yield eventBytes("done", { finish_reason: reason });
+      return;
+    }
+  }
+}
+async function runAgentV5(options, budget = { dispatches: 0, reduced: false }) {
+  const local = new AbortController();
+  const signal = options.signal ? AbortSignal.any([local.signal, options.signal]) : local.signal;
+  const events = generateV5(options, signal, budget);
+  const stream = new ReadableStream({
+    async pull(controller) {
+      try {
+        const next = await events.next();
+        signal.throwIfAborted();
+        if (next.done) controller.close();
+        else controller.enqueue(next.value);
+      } catch (error) {
+        local.abort();
+        if (error instanceof AgentV5Refusal || error instanceof LlmError9) controller.error(error);
+        else controller.error(new LlmError9("trae: v5 \u8FDE\u63A5\u4E2D\u65AD\u3002", "STREAM_CUT"));
+      }
+    },
+    cancel() {
+      local.abort();
+      void events.return(void 0).catch(() => {
+      });
+    }
+  }, { highWaterMark: 0 });
+  return new Response(stream, { headers: { "content-type": "text/event-stream" } });
+}
+
+
 // vendor/channel-pack/src/trae-adapter.ts
 var TRAE_EFFORT_NAMES = {
   light: "Light",
@@ -40972,11 +43449,22 @@ function defaultTraeEffort(config, fallback) {
   }
   return fallback;
 }
-function resolveFirstTokenTimeoutMs3_trae324() {
+function resolveFirstTokenTimeoutMs3_trae329() {
   return Number.parseInt(process.env.DSH_TRAE_SSE_FIRST_TOKEN_TIMEOUT_MS ?? "", 10) || 12e4;
 }
-function resolveChunkTimeoutMs3_trae324() {
+function resolveChunkTimeoutMs3_trae329() {
   return Number.parseInt(process.env.DSH_TRAE_SSE_CHUNK_TIMEOUT_MS ?? "", 10) || 12e4;
+}
+var TRAE_RAW_IDE_EXTRA_FUNCTIONS = /* @__PURE__ */ new Set([
+  "chat_v3",
+  "builder_v3",
+  "git_ai",
+  "code_reviewer",
+  "multimodal",
+  "system_diagnosis"
+]);
+function traeUsesRawChat(channel) {
+  return channel.startsWith("solo_") || TRAE_RAW_IDE_EXTRA_FUNCTIONS.has(channel);
 }
 var TRAE_MAX_ROTATE = 3;
 var TRAE_REFUSAL_WINDOW = 30 * 6e4;
@@ -40993,7 +43481,7 @@ var TraeLimitTracker = class {
     const since = continuing ? prior.since : now;
     const sustained = continuing && now - since >= TRAE_REFUSAL_WINDOW;
     const retry = retryAfterMsFromResponse(headers, now);
-    const delay = kind === "soft-rate" || kind === "identity" ? cooldownMs("trae", kind === "identity" ? "identity" : "rate_limit", retry ?? (sustained ? TRAE_REFUSAL_WINDOW : void 0)) : cooldownMs("trae", "quota");
+    const delay = kind === "soft-rate" || kind === "identity" || kind === "not-found" ? cooldownMs("trae", kind === "identity" ? "identity" : "rate_limit", retry ?? (sustained ? TRAE_REFUSAL_WINDOW : void 0)) : cooldownMs("trae", "quota");
     const hold = { kind, since, observed: now, until: now + delay, sustained };
     if (account) {
       this.recent.delete(key);
@@ -41016,27 +43504,33 @@ function rateLimitAdvice(hold) {
   const delay = hold.until - hold.observed;
   return delay > 0 ? { providerRetryAfterMs: delay } : {};
 }
-function limitMessage(reason, hold) {
-  if (hold?.kind !== "identity" && hold?.kind !== "soft-rate") return reason;
-  const delay = Math.ceil((hold.until - hold.observed) / 1e3);
+function limitMessage(reason, hold, waitMs = rateLimitAdvice(hold).providerRetryAfterMs) {
+  if (!hold) return reason;
+  const delay = Math.ceil((waitMs ?? 0) / 1e3);
   const when = delay > 0 ? `\uFF0C${delay} \u79D2\u540E\u53EF\u91CD\u8BD5` : "";
   return hold.sustained ? `trae: \u8BE5\u8D26\u53F7\u4F7F\u7528\u6B64\u6A21\u578B\u6301\u7EED\u6536\u5230 4011${when}\u3002\u8BF7\u5148\u68C0\u67E5 TRAE \u670D\u52A1\u72B6\u6001\u6216\u6539\u7528\u5176\u4ED6\u6A21\u578B\u3002` : `${reason}${when}`;
 }
 var TraeRotatableStreamError = class extends Error {
-  constructor(message, kind) {
+  constructor(message, kind, fields) {
     super(message);
     this.kind = kind;
+    this.fields = fields;
   }
 };
-var TraeEmptyStreamError = class extends LlmError8 {
+var TraeEmptyStreamError = class extends LlmError10 {
 };
-var TraeSignInExpired = class extends LlmError8 {
+var TraeSignInExpired = class extends LlmError10 {
   constructor() {
     super("trae: \u767B\u5F55\u5DF2\u5931\u6548\uFF0C\u8BF7\u5728\u6E20\u9053\u9875\u7EED\u671F\u6216\u91CD\u65B0\u767B\u5F55\uFF08code=1001\uFF09", "AUTH", { status: 401 });
   }
 };
+var TraeAgentV3SessionExhausted = class extends LlmError10 {
+  constructor(message) {
+    super(message, "INVALID_REQUEST", { status: 400 });
+  }
+};
 var TRAE_MACHINE_ID_ROTATE_EVERY = 4;
-function errorMessage3_trae324(error) {
+function errorMessage4_trae329(error) {
   if (error instanceof Error) return error.message;
   try {
     return String(error);
@@ -41044,12 +43538,12 @@ function errorMessage3_trae324(error) {
     return "unknown error";
   }
 }
-function contentToText4_trae324(content) {
+function contentToText4_trae329(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.filter((block) => typeof block === "object" && block !== null && block.type === "text").map((block) => String(block.text)).join("");
 }
-var TOOL_RESULT_IMAGE_TEXT3_trae324 = "Attached image(s) from tool result:";
+var TOOL_RESULT_IMAGE_TEXT3_trae329 = "Attached image(s) from tool result:";
 var TRAE_MAX_REQUEST_BYTES = 28e6;
 function serializeTraeRequestBody(body, purpose, logger2) {
   let serialized = JSON.stringify(body);
@@ -41084,13 +43578,13 @@ function serializeTraeRequestBody(body, purpose, logger2) {
     );
   }
   if (bytes <= TRAE_MAX_REQUEST_BYTES) return serialized;
-  throw new LlmError8(
+  throw new LlmError10(
     "trae: request exceeds the limit of 28,000,000 bytes. Shorten the text or tool output, or use another model to compact this conversation.",
     "CLIENT",
     { status: 413 }
   );
 }
-function userContentParts3_trae324(content, imageUrls) {
+function userContentParts3_trae329(content, imageUrls) {
   const parts = [];
   let hasImage = false;
   for (const raw of content) {
@@ -41108,19 +43602,19 @@ function userContentParts3_trae324(content, imageUrls) {
       continue;
     }
     if (block.type === "tool-result" && Array.isArray(block.content)) {
-      const inner = userContentParts3_trae324(block.content, imageUrls);
+      const inner = userContentParts3_trae329(block.content, imageUrls);
       if (inner !== void 0) {
         hasImage = true;
         parts.push(...inner);
       } else {
-        const text = contentToText4_trae324(block.content);
+        const text = contentToText4_trae329(block.content);
         if (text.length > 0) parts.push({ type: "text", text });
       }
     }
   }
   return hasImage && parts.length > 0 ? parts : void 0;
 }
-function collectImages3_trae324(content, refs) {
+function collectImages3_trae329(content, refs) {
   for (const raw of content) {
     if (typeof raw !== "object" || raw === null) continue;
     const block = raw;
@@ -41128,10 +43622,10 @@ function collectImages3_trae324(content, refs) {
       refs.set(block.attachment.attachmentId, block.attachment);
       continue;
     }
-    if (block.type === "tool-result" && Array.isArray(block.content)) collectImages3_trae324(block.content, refs);
+    if (block.type === "tool-result" && Array.isArray(block.content)) collectImages3_trae329(block.content, refs);
   }
 }
-function serializeTraeMessages(messages, imageUrls) {
+function serializeTraeMessages(messages, imageUrls, currentResults) {
   const wire = [];
   const normalized = normalizeHarnessMessages(messages);
   const { keepCallIds, keepResultIds } = resolveToolPairing(normalized);
@@ -41140,12 +43634,13 @@ function serializeTraeMessages(messages, imageUrls) {
     if (pendingToolImages.length === 0) return;
     wire.push({
       role: "user",
-      content: [{ type: "text", text: TOOL_RESULT_IMAGE_TEXT3_trae324 }, ...pendingToolImages]
+      content: [{ type: "text", text: TOOL_RESULT_IMAGE_TEXT3_trae329 }, ...pendingToolImages]
     });
     pendingToolImages = [];
   };
   for (const message of normalized) {
     if (message.role === "assistant") {
+      if (currentResults) currentResults.length = 0;
       const content2 = stripCourseLeakFromHistoryContent(
         message.role,
         Array.isArray(message.content) ? message.content : []
@@ -41158,7 +43653,7 @@ function serializeTraeMessages(messages, imageUrls) {
           arguments: normalizeToolArguments(String(block.arguments))
         }
       }));
-      const text2 = contentToText4_trae324(content2);
+      const text2 = contentToText4_trae329(content2);
       if (text2.trim().length === 0 && toolCalls.length === 0) continue;
       flushToolImages();
       wire.push({
@@ -41170,18 +43665,18 @@ function serializeTraeMessages(messages, imageUrls) {
     }
     if (message.role === "system") {
       flushToolImages();
-      wire.push({ role: "system", content: contentToText4_trae324(message.content) });
+      wire.push({ role: "system", content: contentToText4_trae329(message.content) });
       continue;
     }
     const content = Array.isArray(message.content) ? message.content : [];
     const toolResults = content.filter(
       (block) => typeof block === "object" && block !== null && block.type === "tool-result"
     );
-    const text = contentToText4_trae324(message.content);
+    const text = contentToText4_trae329(message.content);
     const outerContent = content.filter(
       (block) => !(typeof block === "object" && block !== null && block.type === "tool-result")
     );
-    const parts = imageUrls === void 0 ? void 0 : userContentParts3_trae324(outerContent, imageUrls);
+    const parts = imageUrls === void 0 ? void 0 : userContentParts3_trae329(outerContent, imageUrls);
     const deferred = toolResults.length > 0;
     if (!deferred) {
       if (parts !== void 0) {
@@ -41194,16 +43689,16 @@ function serializeTraeMessages(messages, imageUrls) {
     }
     for (const result of toolResults) {
       if (!keepResultIds.has(String(result.toolCallId))) continue;
-      const innerParts = imageUrls === void 0 ? void 0 : Array.isArray(result.content) ? userContentParts3_trae324(result.content, imageUrls) : void 0;
+      const innerParts = imageUrls === void 0 ? void 0 : Array.isArray(result.content) ? userContentParts3_trae329(result.content, imageUrls) : void 0;
       if (innerParts !== void 0) {
         pendingToolImages.push(...innerParts.filter((part) => part.type === "image_url"));
       }
-      wire.push({
-        role: "tool",
-        tool_call_id: String(result.toolCallId),
-        content: contentToText4_trae324(result.content) || (innerParts !== void 0 ? TOOL_RESULT_IMAGE_TEXT3_trae324 : "(no output)")
-      });
+      const toolCallId = String(result.toolCallId);
+      const output = contentToText4_trae329(result.content) || (innerParts !== void 0 ? TOOL_RESULT_IMAGE_TEXT3_trae329 : "(no output)");
+      wire.push({ role: "tool", tool_call_id: toolCallId, content: output });
+      currentResults?.push({ toolCallId, content: output, isError: result.isError === true, parts: innerParts });
     }
+    if (currentResults && (parts !== void 0 || text.trim())) currentResults.length = 0;
     if (deferred && (parts !== void 0 || text.length > 0)) {
       flushToolImages();
       wire.push({ role: "user", content: parts ?? text });
@@ -41212,11 +43707,11 @@ function serializeTraeMessages(messages, imageUrls) {
   flushToolImages();
   return wire;
 }
-function errorDetail3_trae324(body) {
+function errorDetail3_trae329(body) {
   const { code, message } = parseTraeErrorBody(body);
   return [code === void 0 ? "" : "code=" + code, message].filter(Boolean).join(" ") || "upstream error";
 }
-function httpErrorCode3_trae324(status) {
+function httpErrorCode3_trae329(status) {
   if (status === 401 || status === 403) return "AUTH";
   if (status === 429) return "RATE_LIMIT";
   if (status >= 400 && status < 500 && status !== 408 && status !== 425) return "INVALID_REQUEST";
@@ -41231,7 +43726,7 @@ function traeStreamErrorMessage(code, message, model) {
   if (code !== 4001) return base;
   return `${base} \u2014\u2014 \u6A21\u578B\u300C${model}\u300D\u4E0D\u88AB\u4E0A\u6E38\u63A5\u53D7\uFF1A\u5B83\u901A\u5E38\u662F\u300C\u4EC5\u53EF\u89C1\u4F46\u4E0D\u53EF\u8C03\u7528\u300D\u7684\u81EA\u5B9A\u4E49\u6A21\u578B\uFF08\u9700\u5148\u5728 TRAE IDE \u5185\u81EA\u884C\u914D\u7F6E\u4F9B\u5E94\u5546\uFF09\uFF0C\u8BF7\u6539\u7528\u6A21\u578B\u5217\u8868\u4E2D\u7684\u5176\u5B83\u6A21\u578B`;
 }
-function isTransportError3_trae324(error) {
+function isTransportError3_trae329(error) {
   if (!(error instanceof Error)) return false;
   const message = error.message.toLowerCase();
   if (message.includes("terminated")) return true;
@@ -41403,7 +43898,7 @@ function updateUsageSnapshot(options, fact) {
 function checkTraeCancellation(signal) {
   if (!signal?.aborted) return;
   const reason = signal.reason;
-  const error = new LlmError8("trae: \u8BF7\u6C42\u5DF2\u53D6\u6D88", "ABORTED", reason instanceof Error ? { cause: reason } : {});
+  const error = new LlmError10("trae: \u8BF7\u6C42\u5DF2\u53D6\u6D88", "ABORTED", reason instanceof Error ? { cause: reason } : {});
   error.name = "AbortError";
   throw error;
 }
@@ -41430,7 +43925,7 @@ async function readTraeRefusal(response, options) {
     };
     try {
       for (; ; ) {
-        const result = await readWithIdleTimeout(reader, resolveChunkTimeoutMs3_trae324(), "trae", options.signal);
+        const result = await readWithIdleTimeout(reader, resolveChunkTimeoutMs3_trae329(), "trae", options.signal);
         const chunk = result.done ? decoder.decode() : decoder.decode(result.value, { stream: true });
         text += chunk;
         if (text.trimStart().startsWith("{")) {
@@ -41468,6 +43963,17 @@ function parseCompleteJsonObject(raw) {
   } catch {
     return void 0;
   }
+}
+function traeConversationId(credential, sessionId) {
+  const sid = typeof sessionId === "string" ? sessionId.trim() : "";
+  if (sid.length === 0) return void 0;
+  const identity = traeChatIdentitySeed(credential);
+  const seed = credential.uid?.trim() ? `${identity}:${sid}` : JSON.stringify([identity, sid]);
+  const hex = createHash8("sha256").update(`trae-conversation:${seed}`, "utf8").digest("hex").slice(0, 32).split("");
+  hex[12] = "5";
+  hex[16] = (Number.parseInt(hex[16], 16) & 3 | 8).toString(16);
+  const s = hex.join("");
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
 }
 function traeDisplayName(model) {
   const rate = model.creditsRate;
@@ -41517,7 +44023,26 @@ var TraeAdapter = class extends LlmAdapter3 {
   sendCount = 0;
   billing;
   limits;
-  activeBillingSessions = /* @__PURE__ */ new Set();
+  activeBillingSessions = /* @__PURE__ */ new Map();
+  // 适配器随宿主 profile 注册；不跨实例、profile 或账号记录共享历史、任务和计费轮换。
+  agentHistory = new AgentV3History();
+  /**
+   * agent-v3 任务通道开关。每次发送时读取产品配置（挂载时可绑定到渠道偏好），
+   * 因此界面上的开关保存后对下一次请求立即生效。
+   */
+  get agentV3Enabled() {
+    return this.product.agentV3 === true;
+  }
+  /**
+   * 原生 agent-v5 通道开关。每次发送时读取产品配置，界面开关保存后立即生效。
+   */
+  get agentV5Enabled() {
+    return this.product.agentV5 === true;
+  }
+  /** agent-v3 历史快照增量续接开关（实验性，默认关闭）。 */
+  get agentIncrementalEnabled() {
+    return this.product.agentIncremental === true;
+  }
   providerInfo(provider) {
     const id = typeof provider === "string" && provider.length > 0 ? provider : this.product.id;
     return { id, name: this.product.displayName };
@@ -41596,7 +44121,7 @@ var TraeAdapter = class extends LlmAdapter3 {
   routeFor(model, enabled = this.product.maxMode, uid, accountId) {
     const accountMeta = uid || accountId ? this.options.modelForAccount?.(uid ?? "", model, accountId) : void 0;
     if ((uid || accountId) && this.options.hasCatalogSnapshot && !this.usingFallback && (!accountMeta || isTraePlanRestricted(accountMeta))) {
-      throw new LlmError8("trae: \u5F53\u524D\u8D26\u53F7\u7684\u76EE\u5F55\u4E2D\u6CA1\u6709\u53EF\u7528\u7684\u8BE5\u6A21\u578B\uFF0C\u8BF7\u5237\u65B0\u6A21\u578B\u5217\u8868\u6216\u66F4\u6362\u6A21\u578B\u3002", "INVALID_REQUEST");
+      throw new LlmError10("trae: \u5F53\u524D\u8D26\u53F7\u7684\u76EE\u5F55\u4E2D\u6CA1\u6709\u53EF\u7528\u7684\u8BE5\u6A21\u578B\uFF0C\u8BF7\u5237\u65B0\u6A21\u578B\u5217\u8868\u6216\u66F4\u6362\u6A21\u578B\u3002", "INVALID_REQUEST");
     }
     const dev = accountMeta ?? this.remoteMeta.get(model);
     const declared = dev?.contextWindow ?? this.fallbackIndex.get(model)?.contextWindow;
@@ -41743,16 +44268,21 @@ var TraeAdapter = class extends LlmAdapter3 {
       yield* this.streamTurn(options);
       return;
     }
-    const singleTurn = id.startsWith("forward:") || id.startsWith("standalone:") || this.activeBillingSessions.has(id);
-    const sessionId = singleTurn ? randomUUID4() : id;
-    if (!singleTurn) this.activeBillingSessions.add(id);
+    const shared = id.startsWith("forward:") || id.startsWith("standalone:");
+    const active2 = this.activeBillingSessions.get(id) ?? 0;
+    const singleTurn = shared || active2 > 0;
+    const sessionId = singleTurn ? randomUUID5() : id;
+    const lease = shared ? void 0 : this.agentHistory.open(id, active2 > 0);
+    this.activeBillingSessions.set(id, active2 + 1);
     try {
-      yield* this.streamTurn(options, { sessionId, singleTurn });
+      yield* this.streamTurn(options, { sessionId, singleTurn }, lease);
     } finally {
-      if (!singleTurn) this.activeBillingSessions.delete(id);
+      const remaining = this.activeBillingSessions.get(id) - 1;
+      if (remaining) this.activeBillingSessions.set(id, remaining);
+      else this.activeBillingSessions.delete(id);
     }
   }
-  async *streamTurn(options, billing) {
+  async *streamTurn(options, billing, lease) {
     const { signal } = options;
     const cancelledAtEntry = signal?.aborted;
     if (this.options.accountPool || this.options.fetchRemoteModels) {
@@ -41764,7 +44294,7 @@ var TraeAdapter = class extends LlmAdapter3 {
     if (legacy) {
       const meta = this.remoteMeta.get(legacy.model) ?? this.fallbackIndex.get(legacy.model);
       if (this.options.accountPool?.disabledModelsFor?.(this.product.id)?.has(legacy.model) || deadModelIdsFor(this.product.id).has(legacy.model) || isTraePlanRestricted(meta) || meta && (!isTraeModelCallable(meta) || meta.isHidden)) {
-        throw new LlmError8("trae: \u4F1A\u8BDD\u4E2D\u7684\u6A21\u578B\u5DF2\u505C\u7528\u6216\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9", "INVALID_REQUEST");
+        throw new LlmError10("trae: \u4F1A\u8BDD\u4E2D\u7684\u6A21\u578B\u5DF2\u505C\u7528\u6216\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9", "INVALID_REQUEST");
       }
       options = { ...options, model: legacy.model };
     }
@@ -41792,7 +44322,7 @@ var TraeAdapter = class extends LlmAdapter3 {
     }
     if (credential === void 0 || credential.access_token.length === 0) {
       this.options.throwIfAllAccountsRateLimited?.(options.model);
-      throw new LlmError8("trae: no usable credential; log in first", "MISSING_CREDENTIAL");
+      throw new LlmError10("trae: no usable credential; log in first", "MISSING_CREDENTIAL");
     }
     let currentAccountId = "";
     if (this.options.accountPool) {
@@ -41807,13 +44337,13 @@ var TraeAdapter = class extends LlmAdapter3 {
     const maxEnabled = this.product.maxMode;
     const imageRefs = /* @__PURE__ */ new Map();
     for (const message of options.messages) {
-      if (Array.isArray(message.content)) collectImages3_trae324(message.content, imageRefs);
+      if (Array.isArray(message.content)) collectImages3_trae329(message.content, imageRefs);
     }
     let imageUrls;
     const routeForAccount = (active2) => {
       const route = this.routeFor(options.model, maxEnabled, active2.uid ?? "", currentAccountId);
       if (imageRefs.size > 0 && !this.inputModalitiesFor(route.meta).includes("image")) {
-        throw new LlmError8(
+        throw new LlmError10(
           `trae: model "${options.model}" does not accept image input.`,
           "UNSUPPORTED_CONTENT"
         );
@@ -41824,7 +44354,7 @@ var TraeAdapter = class extends LlmAdapter3 {
       signal?.throwIfAborted();
       routeForAccount(credential);
       if (this.options.readImage === void 0) {
-        throw new LlmError8(
+        throw new LlmError10(
           "trae: image input requires the attachment service; confirm the profile loads @deepseek-ai/dsh-attachment-local.",
           "UNSUPPORTED_CONTENT"
         );
@@ -41844,18 +44374,38 @@ var TraeAdapter = class extends LlmAdapter3 {
         imageUrls.set(id, `data:${image.mediaType};base64,${Buffer.from(image.data).toString("base64")}`);
       }
     }
-    const wireMessages = serializeTraeMessages(options.messages, imageUrls);
-    let sentBudget = 0;
+    const currentResults = this.agentV3Enabled || this.agentV5Enabled ? [] : void 0;
+    const wireMessages = serializeTraeMessages(options.messages, imageUrls, currentResults);
+    let dispatched;
+    let sessionExhaustedRetried = false;
+    let skipV5 = false;
     const sendFor = async (active2, first = false) => {
       if (!first || !cancelledAtEntry) signal?.throwIfAborted();
       const route = routeForAccount(active2);
-      const sent = await this.send(active2, options, wireMessages, route, currentAccountId, billing?.sessionId, legacy?.channel);
-      sentBudget = sent.maxTokens;
-      return sent.response;
+      dispatched = await this.send(
+        active2,
+        options,
+        wireMessages,
+        route,
+        currentAccountId,
+        billing?.sessionId,
+        legacy?.channel,
+        currentResults,
+        lease,
+        sessionExhaustedRetried,
+        skipV5
+      );
+      return dispatched.response;
     };
     const billingContextFor = (active2) => {
-      if (!billing || !active2.uid || !active2.access_token) return void 0;
-      return { ...billing, base: this.product.agentHost, uid: active2.uid, accessToken: active2.access_token };
+      if (!billing || !active2.uid || !active2.access_token || !dispatched.billingSessionId) return void 0;
+      return {
+        ...billing,
+        sessionId: dispatched.billingSessionId,
+        base: this.product.agentHost,
+        uid: active2.uid,
+        accessToken: active2.access_token
+      };
     };
     const triedAccounts = /* @__PURE__ */ new Set();
     if (currentAccountId.length > 0) triedAccounts.add(currentAccountId);
@@ -41895,32 +44445,51 @@ var TraeAdapter = class extends LlmAdapter3 {
     let rotateBudget = TRAE_MAX_ROTATE - 1;
     let emptyRetried = false;
     const limitKey = () => currentAccountId || (credential?.uid ? "legacy:" + credential.uid : "");
-    const recordRefusal = async (kind) => {
+    const quota4008 = /* @__PURE__ */ new Set();
+    const recordRefusal = async (kind, fields) => {
       options.signal?.throwIfAborted();
       noteKind(kind);
       if (!recordsTraeRateLimit(kind)) return void 0;
       const hold = this.limits.refused(limitKey(), options.model, kind, response.headers);
       if (this.options.accountPool && currentAccountId) {
+        if (kind === "quota-exceeded" && traeBusinessCode(fields) === 4008) quota4008.add(currentAccountId);
         await this.options.accountPool.updateModelRateLimit(currentAccountId, options.model, hold.until);
         options.signal?.throwIfAborted();
       }
       return hold;
     };
+    const finalAdvice = (hold) => {
+      if (hold && currentAccountId) {
+        const waitMs = this.options.throwIfAllAccountsRateLimited?.(
+          options.model,
+          hold.until,
+          hold.kind === "quota-exceeded" ? quota4008 : void 0
+        );
+        if (typeof waitMs === "number") return { providerRetryAfterMs: waitMs };
+      }
+      return rateLimitAdvice(hold);
+    };
     for (; ; ) {
       if (!response.ok) {
         const status = response.status;
+        if (status >= 300 && status < 400) {
+          void response.body?.cancel().catch(() => {
+          });
+          throw new LlmError10("trae: \u62D2\u7EDD\u4E0A\u6E38\u91CD\u5B9A\u5411\u3002", "PERMISSION_DENIED", { status });
+        }
         const { text, usage, committed, interrupted } = await readTraeRefusal(response, options);
         const measured = hasTraeUsage(usage);
         if (measured) yield usageWithCacheRead(usage, usage.cacheReadTokens);
         checkTraeCancellation(options.signal);
-        if (interrupted) throw new LlmError8("trae: \u4E0A\u6E38\u9519\u8BEF\u54CD\u5E94\u4E2D\u9014\u65AD\u5F00\uFF0C\u65E0\u6CD5\u786E\u8BA4\u662F\u5426\u6D88\u8017\uFF0C\u5DF2\u505C\u6B62\u81EA\u52A8\u91CD\u8BD5\u3002", "STREAM_CUT");
+        if (interrupted) throw new LlmError10("trae: \u4E0A\u6E38\u9519\u8BEF\u54CD\u5E94\u4E2D\u9014\u65AD\u5F00\uFF0C\u65E0\u6CD5\u786E\u8BA4\u662F\u5426\u6D88\u8017\uFF0C\u5DF2\u505C\u6B62\u81EA\u52A8\u91CD\u8BD5\u3002", "STREAM_CUT");
         if (measured || committed) {
-          throw new LlmError8("trae: \u4E0A\u6E38\u62D2\u7EDD\u65F6\u5DF2\u4EA7\u751F\u8F93\u51FA\u6216\u7528\u91CF\uFF0C\u5DF2\u505C\u6B62\u81EA\u52A8\u91CD\u8BD5\u3002", "STREAM_CUT");
+          throw new LlmError10("trae: \u4E0A\u6E38\u62D2\u7EDD\u65F6\u5DF2\u4EA7\u751F\u8F93\u51FA\u6216\u7528\u91CF\uFF0C\u5DF2\u505C\u6B62\u81EA\u52A8\u91CD\u8BD5\u3002", "STREAM_CUT");
         }
         throwIfModelQueued(text, response.headers);
-        const kind = classifyTraeError(status, text);
+        const fields = parseTraeErrorBody(text);
+        const kind = classifyTraeFields(status, fields);
         if (kind === "session-dead" || status === 403 && kind === "client") {
-          if (parseTraeErrorBody(text).code === 1001) {
+          if (fields.code === 1001) {
             credential = await renewRejected(credential, new TraeSignInExpired());
             response = await sendFor(credential);
             continue;
@@ -41931,7 +44500,7 @@ var TraeAdapter = class extends LlmAdapter3 {
             options.signal?.throwIfAborted();
             const refreshed = await this.options.resolveCredential(options.model);
             if (refreshed === void 0 || refreshed.access_token.length === 0) {
-              throw new LlmError8("trae: credential expired and refresh failed", "AUTH", { status: response.status });
+              throw new LlmError10("trae: credential expired and refresh failed", "AUTH", { status: response.status });
             }
             credential = refreshed;
             if (this.options.accountPool !== void 0) {
@@ -41942,7 +44511,16 @@ var TraeAdapter = class extends LlmAdapter3 {
             continue;
           }
         }
-        const hold = await recordRefusal(kind);
+        if (fields.code === 4000105) {
+          if (!sessionExhaustedRetried && dispatched.v3 && !dispatched.v3.task && billing) {
+            sessionExhaustedRetried = true;
+            skipV5 = true;
+            response = await sendFor(credential);
+            continue;
+          }
+          throw new LlmError10(`trae: ${errorDetail3_trae329(text)}`, "INVALID_REQUEST", { status: 400 });
+        }
+        const hold = await recordRefusal(kind, fields);
         if (this.options.accountPool && shouldRotateTraeAccount(kind)) {
           const next = rotateBudget > 0 ? await this.options.accountPool.getAvailableAccount(this.product.id, options.model, triedAccounts) : null;
           if (next && !triedAccounts.has(next.entry.id)) {
@@ -41953,31 +44531,37 @@ var TraeAdapter = class extends LlmAdapter3 {
             response = await sendFor(credential);
             continue;
           }
-          throw new LlmError8(
-            limitMessage(`trae: \u6A21\u578B ${options.model} \u6682\u4E0D\u53EF\u7528\uFF08${errorDetail3_trae324(text)}\uFF09`, hold) + (kind === "quota-exceeded" ? TRAE_QUOTA_ADVICE : ""),
-            kind === "quota-exceeded" ? "QUOTA_EXCEEDED" : kind === "identity" ? "RATE_LIMIT" : httpErrorCode3_trae324(status),
-            { status, ...rateLimitAdvice(hold) }
+          const advice = finalAdvice(hold);
+          throw new LlmError10(
+            limitMessage(`trae: \u6A21\u578B ${options.model} \u6682\u4E0D\u53EF\u7528\uFF08${errorDetail3_trae329(text)}\uFF09`, hold, advice.providerRetryAfterMs) + (kind === "quota-exceeded" ? TRAE_QUOTA_ADVICE : ""),
+            kind === "quota-exceeded" ? "QUOTA_EXCEEDED" : kind === "identity" ? "RATE_LIMIT" : httpErrorCode3_trae329(status),
+            { status, ...advice }
           );
         }
+        if (kind === "access-rejected") {
+          throw new LlmError10("trae: \u4E0A\u6E38\u660E\u786E\u62D2\u7EDD\u8BBF\u95EE\uFF08access_rejected [U002]\uFF09", "PERMISSION_DENIED", { status });
+        }
         if (kind === "quota-exceeded") {
-          throw new LlmError8(
-            `trae: \u79EF\u5206\u4E0D\u8DB3\uFF08${errorDetail3_trae324(text)}\uFF09${TRAE_QUOTA_ADVICE}`,
+          throw new LlmError10(
+            `trae: \u79EF\u5206\u4E0D\u8DB3\uFF08${errorDetail3_trae329(text)}\uFF09${TRAE_QUOTA_ADVICE}`,
             "QUOTA_EXCEEDED",
             { status }
           );
         }
         if (kind === "hard-plan") {
-          throw new LlmError8(`trae: \u5F53\u524D\u5957\u9910\u4E0D\u542B\u8BE5\u6A21\u578B\uFF08${errorDetail3_trae324(text)}\uFF09`, "PERMISSION_DENIED", { status });
+          throw new LlmError10(`trae: \u5F53\u524D\u5957\u9910\u4E0D\u542B\u8BE5\u6A21\u578B\uFF08${errorDetail3_trae329(text)}\uFF09`, "PERMISSION_DENIED", { status });
         }
-        const code = kind === "identity" ? "RATE_LIMIT" : kind === "body-too-large" ? "INVALID_REQUEST" : httpErrorCode3_trae324(status);
-        throw new LlmError8(limitMessage(`trae: ${errorDetail3_trae324(text)}`, hold), code, {
+        const code = kind === "identity" ? "RATE_LIMIT" : kind === "body-too-large" ? "INVALID_REQUEST" : httpErrorCode3_trae329(status);
+        throw new LlmError10(limitMessage(`trae: ${errorDetail3_trae329(text)}`, hold), code, {
           status: kind === "body-too-large" ? 413 : status,
           ...rateLimitAdvice(hold)
         });
       }
       try {
-        for await (const chunk of this.consumeSse(response, options, billingContextFor(credential), sentBudget)) {
+        for await (const chunk of this.consumeSse(response, options, billingContextFor(credential), dispatched.maxTokens)) {
           if (signal?.aborted && chunk.type !== "usage") continue;
+          if (chunk.type === "block-end") dispatched.v3?.block(chunk.block);
+          if (chunk.type === "finish") dispatched.v3?.accept(chunk.reason.kind);
           if (chunk.type === "finish" && (chunk.reason.kind === "stop" || chunk.reason.kind === "tool-calls")) {
             this.limits.answered(limitKey(), options.model);
           }
@@ -41987,6 +44571,29 @@ var TraeAdapter = class extends LlmAdapter3 {
         checkTraeCancellation(signal);
         return;
       } catch (error) {
+        if (error instanceof AgentV5Refusal) {
+          checkTraeCancellation(signal);
+          if (error.action === "fallback" && !skipV5) {
+            skipV5 = true;
+            response = await sendFor(credential);
+            continue;
+          }
+          const { kind, status } = error;
+          if (kind === "access-rejected" || kind === "hard-plan") {
+            throw new LlmError10(error.message, "PERMISSION_DENIED", { status: 403 });
+          }
+          const expired = kind === "session-dead" || error.code === 1001 && (kind === "none" || kind === "client" || kind === "server");
+          if (expired && !error.committed && dispatched.retryV5) {
+            credential = await renewRejected(credential, new TraeSignInExpired());
+            response = await dispatched.retryV5(credential);
+            continue;
+          }
+          if (error.retryAfter) response.headers.set("retry-after", error.retryAfter);
+          const hold = !error.committed || status === 429 || kind === "soft-rate" ? await recordRefusal(kind, { code: error.code }) : void 0;
+          if (error.committed) throw new LlmError10(error.message, "STREAM_CUT", { status, ...rateLimitAdvice(hold) });
+          const code = kind === "quota-exceeded" ? "QUOTA_EXCEEDED" : kind === "identity" || kind === "soft-rate" ? "RATE_LIMIT" : status === 401 || error.code === 1001 ? "AUTH" : status === 403 ? "PERMISSION_DENIED" : status >= 500 ? "SERVER" : "INVALID_REQUEST";
+          throw new LlmError10(error.message, code, { status, ...rateLimitAdvice(hold) });
+        }
         if (error instanceof TraeSignInExpired) {
           credential = await renewRejected(credential, error);
           response = await sendFor(credential);
@@ -41994,13 +44601,15 @@ var TraeAdapter = class extends LlmAdapter3 {
         }
         if (error instanceof TraeRotatableStreamError) {
           if (options.signal?.aborted) throw error;
-          const hold = await recordRefusal(error.kind);
+          const hold = await recordRefusal(error.kind, error.fields);
           const next = rotateBudget > 0 ? await this.options.accountPool?.getAvailableAccount(this.product.id, options.model, triedAccounts) : void 0;
           if (!next || triedAccounts.has(next.entry.id)) {
-            throw new LlmError8(
-              limitMessage(error.message, hold),
+            const advice = finalAdvice(hold);
+            const textQuota = error.kind === "quota-exceeded" && error.fields.code !== 4008 && quota4008.size === 2 && advice.providerRetryAfterMs !== void 0;
+            throw new LlmError10(
+              limitMessage(error.message + (textQuota ? TRAE_QUOTA_ADVICE : ""), hold, advice.providerRetryAfterMs),
               error.kind === "quota-exceeded" ? "QUOTA_EXCEEDED" : "RATE_LIMIT",
-              rateLimitAdvice(hold)
+              advice
             );
           }
           rotateBudget -= 1;
@@ -42010,6 +44619,16 @@ var TraeAdapter = class extends LlmAdapter3 {
           response = await sendFor(credential);
           continue;
         }
+        if (error instanceof TraeAgentV3SessionExhausted) {
+          if (options.signal?.aborted) throw error;
+          if (!sessionExhaustedRetried && dispatched.v3 && !dispatched.v3.task && billing) {
+            sessionExhaustedRetried = true;
+            skipV5 = true;
+            response = await sendFor(credential);
+            continue;
+          }
+          throw error;
+        }
         if (!(error instanceof TraeEmptyStreamError) || emptyRetried || options.signal?.aborted) throw error;
         emptyRetried = true;
         noteKind("server");
@@ -42018,7 +44637,31 @@ var TraeAdapter = class extends LlmAdapter3 {
     }
   }
   /** 发起一次 chat 请求；网络失败映射为可重试的 TRANSPORT 错误。 */
-  async send(credential, options, wireMessages, route, accountId, sessionId, legacyChannel) {
+  async send(credential, options, wireMessages, route, accountId, sessionId, legacyChannel, currentResults, lease, retryV3 = false, skipV5 = false) {
+    if (!skipV5 && !retryV3 && (currentResults === void 0 || currentResults.length === 0)) {
+      let remoteDispatched = false;
+      const remoteFetch = (input, init) => {
+        if (remoteDispatched) return this.fetchImpl(input, init);
+        remoteDispatched = true;
+        return dispatchAttempt(() => {
+          const dispatched = options[TRAE_DISPATCH_ACCOUNT];
+          if (dispatched) dispatched.id = accountId;
+          if (accountId) reportLedgerAccount(this.product.id, accountId);
+          return this.fetchImpl(input, init);
+        }, accountId);
+      };
+      const remote = await sendTraeRemoteSession(credential, {
+        model: route.meta?.id ?? options.model,
+        configName: route.meta?.id,
+        messages: wireMessages,
+        system: options.system,
+        tools: options.tools,
+        signal: options.signal,
+        fetchImpl: remoteFetch,
+        logger: this.options.logger
+      });
+      if (remote !== void 0) return { response: remote, maxTokens: 0 };
+    }
     const openaiBody = {
       model: options.model,
       messages: wireMessages,
@@ -42038,6 +44681,17 @@ var TraeAdapter = class extends LlmAdapter3 {
     const { maxMode, rawModel, contextWindow = TRAE_DEV_CONTEXT_TOKENS } = route;
     const modelMaxTokens = this.maxOutputTokensFor(options.model, route) ?? Math.min(clampTraeMaxTokens(TRAE_DEFAULT_MAX_COMPLETION_TOKENS) ?? TRAE_DEFAULT_MAX_COMPLETION_TOKENS, contextWindow);
     const maxTokens = options.maxTokens !== void 0 && Number.isFinite(options.maxTokens) && options.maxTokens > 0 ? Math.min(options.maxTokens, modelMaxTokens) : modelMaxTokens;
+    const selectedChannel = route.meta?.function || legacyChannel;
+    if (currentResults && (!selectedChannel || selectedChannel === "solo_agent")) {
+      if (this.agentV5Enabled && !skipV5) {
+        const sent = await this.sendAgentV5(credential, options, wireMessages, accountId);
+        if (sent !== void 0) return sent;
+      }
+      if (this.agentV3Enabled) {
+        const sent = await this.sendAgentV3(credential, options, wireMessages, accountId, sessionId, currentResults, lease, retryV3);
+        if (sent !== void 0) return sent;
+      }
+    }
     openaiBody.max_tokens = maxTokens;
     openaiBody.context_window_size = contextWindow;
     openaiBody.prompt_max_tokens = contextWindow - maxTokens;
@@ -42053,15 +44707,17 @@ var TraeAdapter = class extends LlmAdapter3 {
         ...wireMessages
       ];
     }
-    const channel = route.meta?.function || legacyChannel || this.channelFor(route.meta);
+    const channel = selectedChannel || this.channelFor(route.meta);
     const bodyObj = transformToSOLOBody(openaiBody, void 0, channel);
-    const rawChannel = rawModel ? channel : void 0;
-    if (rawModel) {
+    const useRawChat = !!rawModel && traeUsesRawChat(channel);
+    const rawChannel = useRawChat ? channel : void 0;
+    const upstreamSessionId = sessionId ? traeConversationId(credential, sessionId) : void 0;
+    if (useRawChat) {
       bodyObj.model_name = rawModel;
       bodyObj.config_source = 1;
-      if (sessionId) bodyObj.conversation_id = sessionId;
+      if (upstreamSessionId) bodyObj.conversation_id = upstreamSessionId;
     }
-    if (sessionId) bodyObj.session_id = sessionId;
+    if (upstreamSessionId) bodyObj.session_id = upstreamSessionId;
     const body = serializeTraeRequestBody(bodyObj, options.purpose, this.options.logger);
     if (!options.signal?.aborted) this.sendCount += 1;
     const path2 = rawChannel ? TRAE_RAW_CHAT_PATH : TRAE_CHAT_PATH;
@@ -42072,13 +44728,205 @@ var TraeAdapter = class extends LlmAdapter3 {
         if (dispatched || accountId) options.signal?.throwIfAborted();
         if (dispatched) dispatched.id = accountId;
         if (accountId) reportLedgerAccount(this.product.id, accountId);
-        return this.fetchImpl(`${this.product.agentHost}${path2}`, { method: "POST", headers, body, signal: options.signal });
+        return this.fetchImpl(`${this.product.agentHost}${path2}`, { method: "POST", headers, body, signal: options.signal, redirect: "manual" });
       }, accountId);
-      return { response, maxTokens };
+      return { response, maxTokens, billingSessionId: upstreamSessionId };
     } catch (error) {
       if (options.signal?.aborted) throw error;
-      if (isTransportError3_trae324(error)) {
-        throw new LlmError8(`trae: transport error: ${errorMessage3_trae324(error)}`, "TRANSPORT", { cause: error });
+      if (isTransportError3_trae329(error)) {
+        throw new LlmError10(`trae: transport error: ${errorMessage4_trae329(error)}`, "TRANSPORT", { cause: error });
+      }
+      throw error;
+    }
+  }
+  /**
+   * 原生 agent-v5 通道：把完整对话（含工具结果）扁平化后发给
+   * `/api/agent/v5/generate`，返回已翻译为 SOLO SSE 的 Response；
+   * 仅缺失必要身份时跳过。发出请求后的回退由 AgentV5Refusal 统一裁决。
+   */
+  async sendAgentV5(credential, options, wireMessages, accountId) {
+    const uid = typeof credential.uid === "string" ? credential.uid.trim() : "";
+    if (uid === "" || credential.access_token.length === 0) return void 0;
+    const identity = {
+      userId: uid,
+      deviceId: traeChatDeviceId(credential),
+      machineId: traeChatMachineId(credential),
+      accessToken: credential.access_token
+    };
+    const hints = {
+      deviceCpu: this.product.deviceCpu,
+      deviceBrand: this.product.deviceBrand,
+      deviceType: this.product.deviceType,
+      osVersion: this.product.osVersion
+    };
+    const trackedFetch = (input, init) => dispatchAttempt(() => {
+      options.signal?.throwIfAborted();
+      const dispatched = options[TRAE_DISPATCH_ACCOUNT];
+      if (dispatched) dispatched.id = accountId;
+      if (accountId) reportLedgerAccount(this.product.id, accountId);
+      return this.fetchImpl(input, { ...init, redirect: "manual", signal: init?.signal ?? options.signal });
+    }, accountId);
+    try {
+      const imageIds = [];
+      try {
+        const lastMessage = wireMessages.at(-1);
+        for (const image of collectAgentV3Images(lastMessage?.role === "user" ? lastMessage.content : void 0)) {
+          imageIds.push(await uploadAgentV3Image(trackedFetch, this.product.agentHost, identity, hints, image.data, image.mime));
+        }
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        throw new LlmError10("trae: agent-v5 image upload failed", "UNSUPPORTED_CONTENT");
+      }
+      const budget = { dispatches: 0, reduced: false };
+      const send = (active2) => runAgentV5({
+        origin: this.product.agentHost,
+        identity: { ...identity, accessToken: active2.access_token },
+        hints,
+        fetchImpl: trackedFetch,
+        model: options.model,
+        messages: wireMessages,
+        ...options.system === void 0 ? {} : { system: options.system },
+        ...options.tools === void 0 ? {} : { tools: options.tools },
+        ...options.reasoningEffort === void 0 ? {} : { reasoningEffort: options.reasoningEffort },
+        imageIds,
+        ...options.signal === void 0 ? {} : { signal: options.signal }
+      }, budget);
+      return { response: await send(credential), maxTokens: 0, retryV5: send };
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      if (isTransportError3_trae329(error)) {
+        throw new LlmError10(`trae: transport error: ${errorMessage4_trae329(error)}`, "TRANSPORT", { cause: error });
+      }
+      throw error;
+    }
+  }
+  /**
+   * agent-v3 task transport (off by default; `DSH_TRAE_AGENT_V3=1` enables it).
+   *
+   * Returns `undefined` when the path does not apply (switch off, a model
+   * outside the `solo_agent` roster) so
+   * the caller falls back to the existing `llm_utils_chat` route unchanged.
+   */
+  async sendAgentV3(credential, options, wireMessages, accountId, sessionId, toolResults, lease, retry) {
+    const uid = typeof credential.uid === "string" ? credential.uid.trim() : "";
+    if (uid === "" || credential.access_token.length === 0) return void 0;
+    const identity = {
+      userId: uid,
+      deviceId: traeChatDeviceId(credential),
+      machineId: traeChatMachineId(credential),
+      accessToken: credential.access_token
+    };
+    const hints = {
+      deviceCpu: this.product.deviceCpu,
+      deviceBrand: this.product.deviceBrand,
+      deviceType: this.product.deviceType,
+      osVersion: this.product.osVersion
+    };
+    const upstreamSessionId = traeConversationId(credential, sessionId);
+    const account = this.options.accountPool && !accountId ? "" : createHash8("sha256").update(JSON.stringify([
+      this.product.id,
+      this.product.agentHost,
+      this.options.historyProfile?.(),
+      accountId,
+      this.options.accountPool?.findAccount?.(accountId)?.credentialRef ?? this.options.credentialRef,
+      uid
+    ])).digest("hex");
+    const pureText = options.messages.length === wireMessages.length && options.messages.every((m) => ["system", "developer", "assistant", "user"].includes(m.role) && (typeof m.content === "string" || Array.isArray(m.content) && m.content.every((b) => b.type === "text"))) && wireMessages.every((m) => typeof m.content === "string" && !m.tool_calls) && wireMessages.at(-1)?.role === "user";
+    const plan = planAgentV3Turn({
+      lease,
+      account,
+      baseSession: upstreamSessionId,
+      baseConversation: agentV3ConversationId(upstreamSessionId),
+      incremental: this.agentIncrementalEnabled,
+      messages: wireMessages,
+      pureText,
+      semantics: JSON.stringify([options.system, options.model, options.tools, options.toolHistory, options.reasoningEffort]),
+      toolResults,
+      retry,
+      warn: (message) => this.options.logger?.warn?.(message)
+    });
+    const { conversationId } = plan;
+    const toolSpecs = buildAgentV3ToolSpecs(options.tools);
+    const knownTools = new Set(toolSpecs.known);
+    const trackedFetch = (input, init) => dispatchAttempt(() => {
+      options.signal?.throwIfAborted();
+      const dispatched = options[TRAE_DISPATCH_ACCOUNT];
+      if (dispatched) dispatched.id = accountId;
+      if (accountId) reportLedgerAccount(this.product.id, accountId);
+      return this.fetchImpl(input, { ...init, redirect: "manual", signal: init?.signal ?? options.signal });
+    }, accountId);
+    try {
+      const context = plan.task;
+      const result = (response) => ({
+        response: response.ok ? translateAgentV3Response(response, { ...plan.translate, knownTools, taskContext: context }) : response,
+        maxTokens: 0,
+        billingSessionId: plan.sessionId,
+        v3: plan
+      });
+      if (toolResults.length > 0 && context !== void 0) {
+        const pending = new Set(context.pendingToolCallIds);
+        const chosen = toolResults.filter((result2) => pending.has(result2.toolCallId));
+        if (chosen.length > 0) {
+          const results = [];
+          for (const result2 of chosen) {
+            const images = [];
+            for (const { data, mime } of collectAgentV3Images(result2.parts)) {
+              try {
+                const imageId = await uploadAgentV3Image(trackedFetch, this.product.agentHost, identity, hints, data, mime);
+                images.push({ url: imageId, media_type: mime });
+              } catch (error) {
+                options.signal?.throwIfAborted();
+                throw new LlmError10("trae: agent-v3 tool-result image upload failed", "UNSUPPORTED_CONTENT");
+              }
+            }
+            results.push({
+              toolcall_id: result2.toolCallId,
+              toolcall_name: context.toolNames[result2.toolCallId] ?? "tool",
+              toolcall_resp: result2.content,
+              toolcall_status: result2.isError ? "error" : "success",
+              is_truncated: false,
+              ...images.length > 0 ? { images } : {}
+            });
+          }
+          const response = await commitAgentV3ToolCallResult(trackedFetch, this.product.agentHost, identity, hints, {
+            conversationId: context.conversationId || conversationId,
+            taskId: context.taskId,
+            ...context.agentRunId === void 0 ? {} : { agentRunId: context.agentRunId },
+            results
+          });
+          return result(response);
+        }
+      }
+      const imageIds = [];
+      try {
+        const lastMessage = wireMessages.at(-1);
+        for (const image of collectAgentV3Images(lastMessage?.role === "user" ? lastMessage.content : void 0)) {
+          imageIds.push(await uploadAgentV3Image(trackedFetch, this.product.agentHost, identity, hints, image.data, image.mime));
+        }
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        throw new LlmError10("trae: agent-v3 image upload failed", "UNSUPPORTED_CONTENT");
+      }
+      const body = buildAgentV3Body(plan.messages, options.model, {
+        identity,
+        conversationId,
+        sessionId: plan.sessionId,
+        historyIds: plan.historyIds,
+        imageIds,
+        toolSpecs,
+        ...options.system === void 0 || plan.historyIds.length ? {} : { system: options.system },
+        ...options.reasoningEffort === void 0 ? {} : { reasoningEffort: String(options.reasoningEffort) }
+      });
+      return result(await trackedFetch(`${this.product.agentHost}${TRAE_AGENT_V3_CREATE_PATH}`, {
+        method: "POST",
+        redirect: "manual",
+        headers: buildAgentV3Headers(identity, hints),
+        body: JSON.stringify(body)
+      }));
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      if (isTransportError3_trae329(error)) {
+        throw new LlmError10(`trae: transport error: ${errorMessage4_trae329(error)}`, "TRANSPORT", { cause: error });
       }
       throw error;
     }
@@ -42116,7 +44964,7 @@ var TraeAdapter = class extends LlmAdapter3 {
    * ```
    */
   async *consumeSse(response, options, billingContext, sentBudget = 0) {
-    if (!response.body) throw new LlmError8("trae: empty model response body", "EMPTY_RESPONSE");
+    if (!response.body) throw new LlmError10("trae: empty model response body", "EMPTY_RESPONSE");
     const blocks = [];
     let nextIndex = 0;
     const loopGuard = isReasoningLoopGuardEnabled() ? createReasoningLoopDetector() : void 0;
@@ -42161,20 +45009,25 @@ var TraeAdapter = class extends LlmAdapter3 {
         if (streamEnded) break;
         let result;
         try {
-          const timeoutMs = firstTokenReceived ? resolveChunkTimeoutMs3_trae324() : resolveFirstTokenTimeoutMs3_trae324();
+          const timeoutMs = firstTokenReceived ? resolveChunkTimeoutMs3_trae329() : resolveFirstTokenTimeoutMs3_trae329();
           const phase = firstTokenReceived ? "chunk" : "first-token";
           result = await readWithIdleTimeout(reader, timeoutMs, "trae", options.signal, phase);
           if (!result.done) firstTokenReceived = true;
         } catch (error) {
+          if (error instanceof AgentV5Refusal || error instanceof LlmError10 && error.code === "TOOL_ARGUMENTS_INVALID") {
+            if (usageFact && hasTraeUsage(usageFact)) yield usageWithCacheRead(usageFact, usageFact.cacheReadTokens);
+            checkTraeCancellation(options.signal);
+            throw error;
+          }
           if (pending || gotAnyContent || hasConsumption()) {
             if (usageFact && hasTraeUsage(usageFact)) yield usageWithCacheRead(usageFact, usageFact.cacheReadTokens);
             checkTraeCancellation(options.signal);
-            throw new LlmError8("trae: \u4E0A\u6E38\u8FDE\u63A5\u5728\u8F93\u51FA\u540E\u4E2D\u65AD\uFF0C\u8BF7\u68C0\u67E5\u5DF2\u6536\u5230\u7684\u5185\u5BB9\u3002", "STREAM_CUT", { cause: error });
+            throw new LlmError10("trae: \u4E0A\u6E38\u8FDE\u63A5\u5728\u8F93\u51FA\u540E\u4E2D\u65AD\uFF0C\u8BF7\u68C0\u67E5\u5DF2\u6536\u5230\u7684\u5185\u5BB9\u3002", "STREAM_CUT", { cause: error });
           }
           if (options.signal?.aborted) throw error;
-          if (error instanceof LlmError8) throw error;
-          if (isTransportError3_trae324(error)) {
-            throw new LlmError8(`trae: sse transport error: ${errorMessage3_trae324(error)}`, "TRANSPORT", { cause: error });
+          if (error instanceof LlmError10) throw error;
+          if (isTransportError3_trae329(error)) {
+            throw new LlmError10(`trae: sse transport error: ${errorMessage4_trae329(error)}`, "TRANSPORT", { cause: error });
           }
           throw error;
         }
@@ -42187,10 +45040,10 @@ var TraeAdapter = class extends LlmAdapter3 {
         }
         if (!sawAnyUpstreamEvent && !currentEvent && !currentData && buffer.trimStart().startsWith("{")) {
           const raw = buffer.trim();
-          if (raw.length > 65536) throw new LlmError8("trae: \u4E0A\u6E38\u8FD4\u56DE\u4E86\u8FC7\u5927\u7684\u975E\u6D41\u5F0F\u54CD\u5E94", "STREAM_CUT");
+          if (raw.length > 65536) throw new LlmError10("trae: \u4E0A\u6E38\u8FD4\u56DE\u4E86\u8FC7\u5927\u7684\u975E\u6D41\u5F0F\u54CD\u5E94", "STREAM_CUT");
           if (!raw.endsWith("}") || !parseCompleteJsonObject(raw)) {
             if (!eofReached) continue;
-            throw new LlmError8("trae: \u672A\u6536\u5230\u5B8C\u6574\u7684\u4E0A\u6E38\u54CD\u5E94", "STREAM_CUT");
+            throw new LlmError10("trae: \u672A\u6536\u5230\u5B8C\u6574\u7684\u4E0A\u6E38\u54CD\u5E94", "STREAM_CUT");
           }
           currentEvent = "message";
           currentData = raw;
@@ -42323,7 +45176,7 @@ var TraeAdapter = class extends LlmAdapter3 {
             if (currentData.trim() || buffer.trim()) mixedOutput = true;
             cancelling = reader.cancel().catch(() => {
             });
-          }, Math.min(1e3, Math.max(1, resolveChunkTimeoutMs3_trae324() - 1)));
+          }, Math.min(1e3, Math.max(1, resolveChunkTimeoutMs3_trae329() - 1)));
         }
       }
     } finally {
@@ -42337,30 +45190,36 @@ var TraeAdapter = class extends LlmAdapter3 {
       checkTraeCancellation(options.signal);
     }
     if (pending) {
-      if (mixedOutput) throw new LlmError8("trae: \u4E0A\u6E38\u540C\u65F6\u8FD4\u56DE\u5185\u5BB9\u4E0E\u62D2\u7EDD\uFF0C\u5DF2\u505C\u6B62\u91CD\u8BD5\u3002", "STREAM_CUT");
+      if (mixedOutput) throw new LlmError10("trae: \u4E0A\u6E38\u540C\u65F6\u8FD4\u56DE\u5185\u5BB9\u4E0E\u62D2\u7EDD\uFF0C\u5DF2\u505C\u6B62\u91CD\u8BD5\u3002", "STREAM_CUT");
       if ("error" in pending) {
         if (!gotAnyContent && !hasConsumption()) throw pending.error;
-        throw new LlmError8("trae: \u8F93\u51FA\u540E\u6536\u5230\u5F02\u5E38\u4E8B\u4EF6\uFF0C\u5DF2\u505C\u6B62\u91CD\u8BD5\u3002", "STREAM_CUT", { cause: pending.error });
+        throw new LlmError10("trae: \u8F93\u51FA\u540E\u6536\u5230\u5F02\u5E38\u4E8B\u4EF6\uFF0C\u5DF2\u505C\u6B62\u91CD\u8BD5\u3002", "STREAM_CUT", { cause: pending.error });
       }
       const ev = pending.refusal;
       const detail = ev.errorMessage ?? "\u4E0A\u6E38\u62D2\u7EDD\u4E86\u8BF7\u6C42";
       const message = traeStreamErrorMessage(ev.errorCode, detail, options.model);
-      const kind = classifyTraeFields(200, { code: ev.errorCode, message: detail });
+      const fields = { code: ev.errorCode, message: detail };
+      const kind = classifyTraeFields(200, fields);
       if (!gotAnyContent && !hasConsumption() && (kind === "quota-exceeded" || kind === "identity" || kind === "soft-rate")) {
-        throw new TraeRotatableStreamError(message, kind);
+        throw new TraeRotatableStreamError(message, kind, fields);
       }
       const status = traeEmbeddedClientStatus(detail);
-      if (kind === "body-too-large") throw new LlmError8(message, "INVALID_REQUEST", { status: 413 });
+      if (kind === "body-too-large") throw new LlmError10(message, "INVALID_REQUEST", { status: 413 });
       if (ev.errorCode === 1001 && !gotAnyContent && !hasConsumption()) {
         throw new TraeSignInExpired();
       }
-      if (hasConsumption() && !gotAnyContent) throw new LlmError8(message, "STREAM_CUT");
-      if (kind === "quota-exceeded") throw new LlmError8(message, "QUOTA_EXCEEDED");
-      if (kind === "hard-plan") throw new LlmError8(message, "PERMISSION_DENIED");
-      if (kind === "identity") throw new LlmError8(message, "STREAM_CUT");
-      if (kind === "soft-rate") throw new LlmError8(message, "STREAM_CUT", { status: 429 });
-      if (status !== void 0) throw new LlmError8(message, "INVALID_REQUEST", { status });
-      throw new LlmError8(message, gotAnyContent ? "STREAM_CUT" : "SERVER");
+      if (hasConsumption() && !gotAnyContent) throw new LlmError10(message, "STREAM_CUT");
+      if (Number(ev.errorCode) === 4000105) {
+        if (!gotAnyContent && !hasConsumption()) throw new TraeAgentV3SessionExhausted(message);
+        throw new LlmError10(message, "INVALID_REQUEST", { status: 400 });
+      }
+      if (kind === "access-rejected") throw new LlmError10(message, "PERMISSION_DENIED", { status: 403 });
+      if (kind === "quota-exceeded") throw new LlmError10(message, "QUOTA_EXCEEDED");
+      if (kind === "hard-plan") throw new LlmError10(message, "PERMISSION_DENIED");
+      if (kind === "identity") throw new LlmError10(message, "STREAM_CUT");
+      if (kind === "soft-rate") throw new LlmError10(message, "STREAM_CUT", { status: 429 });
+      if (status !== void 0) throw new LlmError10(message, "INVALID_REQUEST", { status });
+      throw new LlmError10(message, gotAnyContent ? "STREAM_CUT" : "SERVER");
     }
     if (!sawAnyUpstreamEvent) {
       throw new TraeEmptyStreamError(
@@ -42374,7 +45233,7 @@ var TraeAdapter = class extends LlmAdapter3 {
     if (!tools.ambiguous) yield* tools.flush(streamEnded && finishReason2 !== "length");
     if (tools.ambiguous) {
       if (usageFact) yield usageWithCacheRead(usageFact, usageFact.cacheReadTokens);
-      throw new LlmError8("trae: \u65E0\u6CD5\u786E\u8BA4\u5206\u7247\u6240\u5C5E\u7684\u5DE5\u5177\u8C03\u7528\uFF0C\u5DF2\u505C\u6B62\u5904\u7406\u3002", "STREAM_CUT");
+      throw new LlmError10("trae: \u65E0\u6CD5\u786E\u8BA4\u5206\u7247\u6240\u5C5E\u7684\u5DE5\u5177\u8C03\u7528\uFF0C\u5DF2\u505C\u6B62\u5904\u7406\u3002", "STREAM_CUT");
     }
     for (const block of toolOrder) {
       const index = block.index;
@@ -42457,7 +45316,7 @@ var TraeAdapter = class extends LlmAdapter3 {
     }
     checkTraeCancellation(options.signal);
     if (hasConsumption() && blockCount === 0) {
-      throw new LlmError8("trae: \u4E0A\u6E38\u5DF2\u62A5\u544A\u7528\u91CF\u4F46\u6CA1\u6709\u8FD4\u56DE\u53EF\u7528\u5185\u5BB9\uFF0C\u5DF2\u505C\u6B62\u81EA\u52A8\u91CD\u8BD5\u3002", "STREAM_CUT");
+      throw new LlmError10("trae: \u4E0A\u6E38\u5DF2\u62A5\u544A\u7528\u91CF\u4F46\u6CA1\u6709\u8FD4\u56DE\u53EF\u7528\u5185\u5BB9\uFF0C\u5DF2\u505C\u6B62\u81EA\u52A8\u91CD\u8BD5\u3002", "STREAM_CUT");
     }
     if (options.model === "deepseek-v4.1-flash-1214" && (finishReason2 === "stop" || finishReason2 === void 0 && explicitlyEndedWithoutReason) && reason.kind === "stop" && blockCount > 0 && !emittedProse && toolOrder.length === 0) {
       options.signal?.throwIfAborted();
@@ -42467,11 +45326,11 @@ var TraeAdapter = class extends LlmAdapter3 {
       } } };
       return;
     }
-    const thinkingLimit = options.model === "deepseek-v4.1-flash-1214" && finishReason2 === "length" && !loopDetected && !droppedUnnamedCalls && blockCount > 0 && !emittedProse && toolOrder.length === 0;
+    const confirmedLimit = options.model === "deepseek-v4.1-flash-1214" && finishReason2 === "length" && !loopDetected && !droppedUnnamedCalls && blockCount > 0 && toolOrder.length === 0;
     yield {
       type: "finish",
       reason: resolveEmptyResponseReason(reason, blockCount),
-      ...thinkingLimit && sentBudget > 0 ? { traeRequestBudget: sentBudget } : {}
+      ...confirmedLimit && sentBudget > 0 ? { traeRequestBudget: sentBudget } : {}
     };
   }
 };
@@ -42479,7 +45338,7 @@ function registerTraeLlm(ctx, options) {
   const product = options.product ?? TRAE;
   const queueModelKey = (model) => traeSessionModel(model, product.channels)?.model ?? model;
   const adapter = withQueueAccountRotation(product.id, { ...options, queueModelKey }, (scoped) => new TraeAdapter(scoped));
-  registerAdapterIdempotent(ctx.llm, [product.id], adapter, void 0, options.wrapRegistered);
+  registerAdapterIdempotent(ctx.llm, [product.id], adapter, void 0, options.wrapRegistered, ctx);
   return adapter;
 }
 
@@ -42621,6 +45480,7 @@ async function exchangeTraeCallback(callback, session, product, fetcher = fetch,
       UserID: ""
     };
     const exchangeResp = await fetcher(`${product.oauthHost}${TRAE_EXCHANGE_PATH}`, {
+      redirect: "manual",
       method: "POST",
       headers: traeOAuthHeaders(product),
       body: JSON.stringify(exchangeBody),
@@ -42657,6 +45517,7 @@ async function exchangeTraeCallback(callback, session, product, fetcher = fetch,
     const uHeaders = traeOAuthHeaders(product);
     uHeaders["X-Cloudide-Token"] = exchange.accessToken;
     const userInfoResp = await fetcher(`${product.oauthHost}${TRAE_USER_INFO_PATH}`, {
+      redirect: "manual",
       method: "POST",
       headers: uHeaders,
       body: JSON.stringify({ ReqSource: "IDE", IDEVersion: product.ideVersion }),
@@ -42724,7 +45585,7 @@ async function runTraeLoginFlow(options) {
   const machineId = generateMachineId();
   const deviceId = generateDeviceId();
   const preferredPort = options.callbackPort ?? TRAE_CALLBACK_PORT;
-  const { callback, port } = await startCallbackServer_trae324(preferredPort, options.product.consoleHost);
+  const { callback, port } = await startCallbackServer_trae329(preferredPort, options.product.consoleHost);
   const callbackUrl = `http://127.0.0.1:${port}/authorize`;
   const loginUrl = buildTraeLoginURL(options.product, machineId, deviceId, callbackUrl);
   const credential = await exchangeTraeCallback(
@@ -42837,7 +45698,7 @@ async function startTraeLoginFlow(options) {
     })
   };
 }
-async function startCallbackServer_trae324(port = TRAE_CALLBACK_PORT, _consoleHost, timeoutMs = TRAE_LOGIN_TIMEOUT_MS) {
+async function startCallbackServer_trae329(port = TRAE_CALLBACK_PORT, _consoleHost, timeoutMs = TRAE_LOGIN_TIMEOUT_MS) {
   const server = createServer3();
   let timer;
   let actualPort = port;
@@ -42893,13 +45754,13 @@ var TRAE_EXPIRY_ACCESSORS = {
   refreshableOf: isTraeRefreshable,
   identityOf: (credential) => credential.access_token ?? ""
 };
-var RefreshTokenExpiredError4_trae324 = class extends Error {
+var RefreshTokenExpiredError4_trae329 = class extends Error {
   constructor(message) {
     super(message);
     this.name = "RefreshTokenExpiredError";
   }
 };
-function parseCredential4_trae324(value) {
+function parseCredential4_trae329(value) {
   try {
     const parsed = JSON.parse(value);
     return typeof parsed === "object" && parsed !== null && typeof parsed.access_token === "string" ? parsed : void 0;
@@ -42923,7 +45784,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
   scheduler = new RefreshScheduler(
     () => this.refresh(),
     (error) => {
-      if (error instanceof RefreshTokenExpiredError4_trae324) {
+      if (error instanceof RefreshTokenExpiredError4_trae329) {
         this.markRefreshTokenInvalid();
         return;
       }
@@ -42955,7 +45816,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
     const run = (async () => {
       const resolved = await this.ctx.credentials.resolve(ref);
       if (!resolved) throw new Error("\u51ED\u636E\u672A\u914D\u7F6E");
-      const current = parseCredential4_trae324(resolved.value);
+      const current = parseCredential4_trae329(resolved.value);
       if (!current) throw new Error("\u51ED\u636E\u89E3\u6790\u5931\u8D25");
       if (current.access_token !== original.access_token || current.refresh_token !== original.refresh_token) return current;
       const snapshot = resolved.value;
@@ -43125,7 +45986,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
     this.catalogGeneration++;
     this.modelsCache = void 0;
     this.scheduleRefresh();
-    const credential = parseCredential4_trae324(flow.access);
+    const credential = parseCredential4_trae329(flow.access);
     if (flowOptions.accountId !== void 0 && flowOptions.pool !== void 0) {
       await flowOptions.pool.addAccount({
         id: flowOptions.accountId,
@@ -43158,7 +46019,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
     let refreshable = false;
     const resolved = await this.ctx.credentials.resolve(ref);
     if (resolved) {
-      const credential = parseCredential4_trae324(resolved.value);
+      const credential = parseCredential4_trae329(resolved.value);
       if (credential) {
         expiresAt = traeCredentialExpiresAtMs(credential);
         refreshable = isTraeRefreshable(credential) && !this.refreshTokenInvalid;
@@ -43183,12 +46044,12 @@ var TraeAuth = class _TraeAuth extends Service4 {
     const ref = credentialRef6(this.credentialRefName);
     const resolved = await this.ctx.credentials.resolve(ref);
     signal?.throwIfAborted();
-    if (!resolved) throw new LlmError13("\u672A\u914D\u7F6E\u51ED\u636E\uFF0C\u8BF7\u5148\u767B\u5F55", "MISSING_CREDENTIAL");
-    const credential = parseCredential4_trae324(resolved.value);
+    if (!resolved) throw new LlmError15("\u672A\u914D\u7F6E\u51ED\u636E\uFF0C\u8BF7\u5148\u767B\u5F55", "MISSING_CREDENTIAL");
+    const credential = parseCredential4_trae329(resolved.value);
     if (!credential) throw new Error("\u51ED\u636E\u89E3\u6790\u5931\u8D25");
     if (rejected && (credential.uid !== rejected.uid || credential.access_token !== rejected.access_token || credential.refresh_token !== rejected.refresh_token)) return;
     if (!isTraeRefreshable(credential)) {
-      throw new RefreshTokenExpiredError4_trae324("\u65E0 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
+      throw new RefreshTokenExpiredError4_trae329("\u65E0 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
     }
     try {
       await this.renewStored(this.credentialRefName, credential, signal);
@@ -43197,7 +46058,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
       this.lastRefreshError = void 0;
       this.scheduleRefresh();
     } catch (error) {
-      if (error instanceof RefreshTokenExpiredError4_trae324) this.markRefreshTokenInvalid();
+      if (error instanceof RefreshTokenExpiredError4_trae329) this.markRefreshTokenInvalid();
       throw error;
     }
   }
@@ -43223,11 +46084,11 @@ var TraeAuth = class _TraeAuth extends Service4 {
     const resolved = await this.ctx.credentials.resolve(ref);
     signal?.throwIfAborted();
     if (!resolved) throw new Error("\u51ED\u636E\u672A\u914D\u7F6E");
-    const credential = parseCredential4_trae324(resolved.value);
+    const credential = parseCredential4_trae329(resolved.value);
     if (!credential) throw new Error("\u51ED\u636E\u89E3\u6790\u5931\u8D25");
     if (rejected && (credential.uid !== rejected.uid || credential.access_token !== rejected.access_token || credential.refresh_token !== rejected.refresh_token)) return;
     if (!isTraeRefreshable(credential)) {
-      throw new RefreshTokenExpiredError4_trae324("\u65E0 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
+      throw new RefreshTokenExpiredError4_trae329("\u65E0 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
     }
     const refreshed = await this.renewStored(refName, credential, signal);
     await syncAccountExpiry({
@@ -43254,6 +46115,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
     let response;
     try {
       response = await this.fetchImpl(`${host}${TRAE_EXCHANGE_PATH}`, {
+        redirect: "manual",
         method: "POST",
         headers: traeOAuthHeaders(this.product),
         body: JSON.stringify(exchangeBody),
@@ -43277,7 +46139,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
       const kind = classifyTraeError(response.status, text);
       const noTokenInSuccessResponse = response.ok && parsed !== void 0;
       if (response.status === 401 || response.status === 403 || isTraeTerminalError(kind) || noTokenInSuccessResponse) {
-        throw new RefreshTokenExpiredError4_trae324("TRAE refresh_token \u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
+        throw new RefreshTokenExpiredError4_trae329("TRAE refresh_token \u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
       }
       throw new Error(`TRAE \u7EED\u671F\u5931\u8D25\uFF08HTTP ${response.status}\uFF09\uFF1A${text.slice(0, 200)}`);
     }
@@ -43305,7 +46167,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
           await pool.updateAccount(entry.id, { refreshable: false });
           continue;
         }
-        const credential = parseCredential4_trae324(resolved.value);
+        const credential = parseCredential4_trae329(resolved.value);
         if (!credential || !isTraeRefreshable(credential)) {
           await pool.updateAccount(entry.id, { refreshable: false });
           continue;
@@ -43324,7 +46186,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
           warn: (message) => this.ctx.logger?.warn?.(message)
         });
       } catch (error) {
-        if (error instanceof RefreshTokenExpiredError4_trae324) {
+        if (error instanceof RefreshTokenExpiredError4_trae329) {
           try {
             await pool.updateAccount(entry.id, { refreshable: false });
           } catch {
@@ -43376,7 +46238,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
         const ref = credentialRef6(entry.credentialRef);
         const resolved = await this.ctx.credentials.resolve(ref);
         if (!resolved) continue;
-        let credential = parseCredential4_trae324(resolved.value);
+        let credential = parseCredential4_trae329(resolved.value);
         if (credential === void 0) continue;
         if ((credential.phone === void 0 || credential.phone.length === 0) && (credential.email === void 0 || credential.email.length === 0)) {
           const info = await this.fetchUserContact(credential);
@@ -43416,6 +46278,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
       const headers = traeOAuthHeaders(this.product);
       headers["X-Cloudide-Token"] = credential.access_token;
       const response = await this.fetchImpl(`${host}${TRAE_USER_INFO_PATH}`, {
+        redirect: "manual",
         method: "POST",
         headers,
         body: JSON.stringify({ ReqSource: "IDE", IDEVersion: this.product.ideVersion }),
@@ -43455,7 +46318,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
   scheduleRefresh() {
     void this.ctx.credentials.resolve(credentialRef6(this.credentialRefName)).then((resolved) => {
       if (!resolved) return;
-      const credential = parseCredential4_trae324(resolved.value);
+      const credential = parseCredential4_trae329(resolved.value);
       if (!credential || !isTraeRefreshable(credential)) return;
       const expiresAt = traeCredentialExpiresAtMs(credential);
       if (expiresAt !== void 0) this.scheduler.arm(expiresAt);
@@ -43465,7 +46328,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
   async checkExpired() {
     const resolved = await this.ctx.credentials.resolve(credentialRef6(this.credentialRefName));
     if (!resolved) return true;
-    const credential = parseCredential4_trae324(resolved.value);
+    const credential = parseCredential4_trae329(resolved.value);
     return credential === void 0 ? true : isTraeExpired(credential);
   }
   /**
@@ -43509,7 +46372,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
         try {
           const resolved = await this.ctx.credentials.resolve(credentialRef6(entry.credentialRef));
           if (!resolved) continue;
-          const credential = parseCredential4_trae324(resolved.value);
+          const credential = parseCredential4_trae329(resolved.value);
           if (credential !== void 0 && credential.access_token.length > 0) {
             credentials.push(credential);
             owners.push(entry.id);
@@ -43520,7 +46383,7 @@ var TraeAuth = class _TraeAuth extends Service4 {
     }
     if (credentials.length === 0) {
       const resolved = await this.ctx.credentials.resolve(credentialRef6(this.credentialRefName));
-      const credential = resolved && parseCredential4_trae324(resolved.value);
+      const credential = resolved && parseCredential4_trae329(resolved.value);
       if (credential?.access_token) credentials.push(credential);
     }
     const results = await this.fetchAccountModels(credentials);
@@ -43584,58 +46447,38 @@ var TraeAuth = class _TraeAuth extends Service4 {
   }
   /** 用单个凭据拉取目录；失败返回 undefined，空目录返回 []。 */
   async fetchModelsWithCredential(credential, signal) {
-    try {
-      const bodyObj = {
-        functions: [
-          "ui_builder_v2",
-          "solo_coder",
-          "chat_v3",
-          "solo_builder",
-          "builder_v3",
-          "builder",
-          "chat",
-          "inline_chat",
-          "git_ai",
-          "custom_agent_generation",
-          "utils",
-          "code_reviewer",
-          "code_review_summary",
-          "solo_agent",
-          "solo_agent_remote",
-          "solo_work_remote",
-          "solo_agent_lite",
-          "solo_work_lite",
-          "solo_design_lite",
-          "solo_design_remote",
-          "multimodal",
-          "system_diagnosis"
-        ],
-        agent_type: "",
-        current_config_info: { config_name: "", is_custom_model: false },
-        mode_type: 0,
-        access_type: 0,
-        ab_force_vids: "",
-        ab_autotest_advanced_mode: 0,
-        show_custom_model: true
-      };
-      const url = `${this.product.agentHost}${TRAE_BATCH_MODELS_PATH}`;
-      const timeout = AbortSignal.timeout(TRAE_REQUEST_TIMEOUT_MS);
-      const response = await this.fetchImpl(url, {
-        method: "POST",
-        headers: traeSOLOHeaders(credential, this.product, false),
-        body: JSON.stringify(bodyObj),
-        signal: signal === void 0 ? timeout : AbortSignal.any([signal, timeout])
-      });
-      if (!response.ok) {
+    const body = JSON.stringify(traeCatalogRequestBody());
+    const hosts = traeCatalogHosts(this.product);
+    for (let index = 0; index < hosts.length; index += 1) {
+      const host = hosts[index];
+      try {
+        const timeout = AbortSignal.timeout(TRAE_REQUEST_TIMEOUT_MS);
+        const response = await this.fetchImpl(`${host}${TRAE_BATCH_MODELS_PATH}`, {
+          redirect: "manual",
+          method: "POST",
+          headers: traeSOLOHeaders(credential, this.product, false, 0, TRAE_CATALOG_REFERER),
+          body,
+          signal: signal === void 0 ? timeout : AbortSignal.any([signal, timeout])
+        });
+        if (response.ok) {
+          return readTraeBatchCatalog(await response.json(), this.product.channels);
+        }
         discardResponseBody(response);
-        this.warn(`fetchModels: HTTP ${response.status} ${response.statusText}`);
-        return void 0;
+        this.warn(`fetchModels: ${host} HTTP ${response.status} ${response.statusText}`);
+        if (response.status < 500) return void 0;
+        if (index + 1 < hosts.length) {
+          this.warn(`fetchModels: ${host} 5xx\uFF0C\u56DE\u9000 ${hosts[index + 1]} \u91CD\u8BD5\u4E00\u6B21`);
+        }
+      } catch (e) {
+        if (signal?.aborted) return void 0;
+        const message = e instanceof Error ? e.message : String(e);
+        this.warn(`fetchModels: ${host} ${message}`);
+        if (index + 1 < hosts.length) {
+          this.warn(`fetchModels: ${host} \u7F51\u7EDC\u5931\u8D25\uFF0C\u56DE\u9000 ${hosts[index + 1]} \u91CD\u8BD5\u4E00\u6B21`);
+        }
       }
-      return readTraeBatchCatalog(await response.json(), this.product.channels);
-    } catch (e) {
-      this.warn(`fetchModels: ${e instanceof Error ? e.message : String(e)}`);
-      return void 0;
     }
+    return void 0;
   }
   /** 记录一条警告（经 `ctx.logger`，**仅失败路径**调用）。 */
   warn(message) {
@@ -43695,7 +46538,7 @@ function readTraeMaxContext(ctx) {
 function writeTraeMaxContext(ctx, on) {
   const file = maxContextFile(ctx);
   mkdirSync5(dirname2(file), { recursive: true });
-  const tmp = `${file}.${randomUUID10()}.tmp`;
+  const tmp = `${file}.${randomUUID11()}.tmp`;
   try {
     writeFileSync6(tmp, JSON.stringify({ on }) + "\n", { encoding: "utf8", mode: 384, flag: "wx" });
     renameSync5(tmp, file);
@@ -43709,11 +46552,73 @@ function writeTraeMaxContext(ctx, on) {
 }
 
 
+// vendor/channel-pack/src/trae-agent-preference.ts
+import { unlinkSync as unlinkSync3 } from "node:fs";
+import { dirname as dirname3 } from "node:path";
+var TRANSPORT_PREFERENCE = {
+  v3: { env: "DSH_TRAE_AGENT_V3", file: "trae-agent-v3.json" },
+  v5: { env: "DSH_TRAE_AGENT_V5", file: "trae-agent-v5.json" },
+  incremental: { env: "DSH_TRAE_AGENT_INCREMENTAL", file: "trae-agent-incremental.json" }
+};
+function agentPreferenceFile(ctx, transport) {
+  const home = resolveChannelPackHome(ctx);
+  if (home === void 0) throw new Error("\u65E0\u6CD5\u5B9A\u4F4D TRAE \u914D\u7F6E\u76EE\u5F55");
+  return join7(home, "channel-pack", TRANSPORT_PREFERENCE[transport].file);
+}
+function readAgentPreference(ctx, transport) {
+  const env = process.env[TRANSPORT_PREFERENCE[transport].env];
+  if (env !== void 0) return { on: isTruthyFlag(env), overriddenByEnv: true };
+  try {
+    const value = JSON.parse(readFileSync7(agentPreferenceFile(ctx, transport), "utf8"));
+    return { on: value?.on === true, overriddenByEnv: false };
+  } catch {
+    return { on: false, overriddenByEnv: false };
+  }
+}
+function writeAgentPreference(ctx, transport, on) {
+  const file = agentPreferenceFile(ctx, transport);
+  mkdirSync6(dirname3(file), { recursive: true });
+  const tmp = `${file}.${randomUUID12()}.tmp`;
+  try {
+    writeFileSync7(tmp, JSON.stringify({ on }) + "\n", { encoding: "utf8", mode: 384, flag: "wx" });
+    renameSync6(tmp, file);
+  } catch (error) {
+    try {
+      unlinkSync3(tmp);
+    } catch {
+    }
+    throw error;
+  }
+}
+function readTraeAgentV3Preference(ctx) {
+  return readAgentPreference(ctx, "v3");
+}
+function writeTraeAgentV3Preference(ctx, on) {
+  writeAgentPreference(ctx, "v3", on);
+}
+function readTraeAgentV5Preference(ctx) {
+  return readAgentPreference(ctx, "v5");
+}
+function writeTraeAgentV5Preference(ctx, on) {
+  writeAgentPreference(ctx, "v5", on);
+}
+function readTraeAgentIncrementalPreference(ctx) {
+  return readAgentPreference(ctx, "incremental");
+}
+function writeTraeAgentIncrementalPreference(ctx, on) {
+  writeAgentPreference(ctx, "incremental", on);
+}
+
+
 // vendor/channel-pack/src/trae-credits.ts
 var TRAE_CHECKIN_AUTH_MARKER = "not able to authenticate you";
+var TRAE_EDGE_BLOCKED_COOLDOWN_SECS = 300;
 function classifyTraeCheckinError(httpStatus, code, message = "") {
   if (httpStatus === 200 && code === 1005) {
     return { type: "PlanLimit", cooldownSecs: 43200 };
+  }
+  if (httpStatus === TRAE_EDGE_BLOCKED_STATUS) {
+    return { type: "EdgeBlocked", cooldownSecs: TRAE_EDGE_BLOCKED_COOLDOWN_SECS };
   }
   if (httpStatus === 401) {
     return { type: "SessionDead", cooldownSecs: -1 };
@@ -43739,11 +46644,11 @@ function classifyTraeCheckinError(httpStatus, code, message = "") {
   return { type: "Unknown", cooldownSecs: 0 };
 }
 var TRAE_CHECKIN_BUSY_CODE = 9074;
-function readNumber8_trae324(source, key) {
+function readNumber8_trae329(source, key) {
   const value = source[key];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
-function readString6_trae324(source, key) {
+function readString6_trae329(source, key) {
   const value = source[key];
   return typeof value === "string" ? value : "";
 }
@@ -43756,7 +46661,7 @@ function checkinFields(body) {
   const valid = raw === void 0 || raw === 0 || typeof raw === "string" && raw.trim() === "0";
   return { code: explicitError || !valid ? -1 : 0, message };
 }
-async function postJson2_trae324(path2, credential, product, body, fetcher, userId) {
+async function postJson2_trae329(path2, credential, product, body, fetcher, userId) {
   const uid = userId ?? credential.uid;
   if (uid.length === 0) {
     return { ok: false, message: "\u7F3A\u5C11 user_id\uFF0C\u65E0\u6CD5\u6784\u9020\u8BBE\u5907\u8EAB\u4EFD", httpStatus: 0 };
@@ -43764,6 +46669,7 @@ async function postJson2_trae324(path2, credential, product, body, fetcher, user
   let httpStatus = 0;
   try {
     const response = await fetcher(`https://api.trae.cn${path2}`, {
+      redirect: "manual",
       method: "POST",
       headers: traeCheckinHeaders(credential, product, uid),
       body,
@@ -43795,12 +46701,12 @@ async function fetchTraeCheckinStatus(credential, product, fetcher = fetch) {
 }
 function checkinFailure(httpStatus, code, message) {
   const { type, cooldownSecs } = classifyTraeCheckinError(httpStatus, code, message);
-  const reason = type === "Identity" || type === "SessionDead" ? "\u7B7E\u5230\u8BA4\u8BC1\u88AB\u62D2\uFF0C\u8BF7\u5728\u5B98\u65B9\u5BA2\u6237\u7AEF\u786E\u8BA4\u767B\u5F55\u72B6\u6001" : type === "SoftRate" ? "\u7B7E\u5230\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5" : type === "PlanLimit" ? "\u5F53\u524D\u5957\u9910\u4E0D\u652F\u6301\u7B7E\u5230" : code === TRAE_CHECKIN_BUSY_CODE ? "\u7B7E\u5230\u4EBA\u6570\u8FC7\u591A\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5" : httpStatus === 0 ? "\u65E0\u6CD5\u8FDE\u63A5\u7B7E\u5230\u670D\u52A1\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC" : "\u7B7E\u5230\u8BF7\u6C42\u672A\u6210\u529F\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5";
+  const reason = type === "EdgeBlocked" ? "\u4E0A\u6E38\u8FB9\u7F18\u8282\u70B9\u62D2\u7EDD\u4E86\u7B7E\u5230\u8BF7\u6C42\uFF08\u53EF\u80FD\u662F\u534F\u8BAE/\u8BBE\u5907\u6307\u7EB9\u6216\u98CE\u63A7\u62E6\u622A\uFF0C\u4E0D\u662F\u767B\u5F55\u5931\u6548\uFF09\uFF0C\u672C\u6B21\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5" : type === "Identity" || type === "SessionDead" ? "\u7B7E\u5230\u8BA4\u8BC1\u88AB\u62D2\uFF0C\u8BF7\u5728\u5B98\u65B9\u5BA2\u6237\u7AEF\u786E\u8BA4\u767B\u5F55\u72B6\u6001" : type === "SoftRate" ? "\u7B7E\u5230\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5" : type === "PlanLimit" ? "\u5F53\u524D\u5957\u9910\u4E0D\u652F\u6301\u7B7E\u5230" : code === TRAE_CHECKIN_BUSY_CODE ? "\u7B7E\u5230\u4EBA\u6570\u8FC7\u591A\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5" : httpStatus === 0 ? "\u65E0\u6CD5\u8FDE\u63A5\u7B7E\u5230\u670D\u52A1\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC" : "\u7B7E\u5230\u8BF7\u6C42\u672A\u6210\u529F\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5";
   const details = [httpStatus ? "HTTP " + httpStatus : "", code ? "code=" + code : ""].filter(Boolean).join("\uFF0C");
   return { kind: "failed", code: code || -1, message: details ? reason + "\uFF08" + details + "\uFF09" : reason, errorType: type, cooldownSecs };
 }
 async function precheckTraeCheckin(credential, product, fetcher) {
-  const result = await postJson2_trae324(TRAE_CHECKIN_STATUS_PATH, credential, product, JSON.stringify({ req_source: TRAE_REQ_SOURCE }), fetcher, credential.uid);
+  const result = await postJson2_trae329(TRAE_CHECKIN_STATUS_PATH, credential, product, JSON.stringify({ req_source: TRAE_REQ_SOURCE }), fetcher, credential.uid);
   const { code, message } = result.ok ? checkinFields(result.body) : result;
   if (!result.ok && result.httpStatus === 0) return null;
   if (!result.ok || result.httpStatus !== 200 || code || classifyTraeCheckinError(result.httpStatus, code, message).type === "Identity") {
@@ -43814,11 +46720,11 @@ async function precheckTraeCheckin(credential, product, fetcher) {
     active: body.enable === true,
     todayCheckedIn: body.checked_in === true,
     ...typeof body.checked_in !== "boolean" ? { todayUnknown: true } : {},
-    streakDays: readNumber8_trae324(body, "streak_days") || 0,
-    dailyCredit: readNumber8_trae324(body, "credits") || 0,
+    streakDays: readNumber8_trae329(body, "streak_days") || 0,
+    dailyCredit: readNumber8_trae329(body, "credits") || 0,
     todayCredit: 0,
     isStreakDay: false,
-    totalCredits: readNumber8_trae324(body, "total_credits") || 0,
+    totalCredits: readNumber8_trae329(body, "total_credits") || 0,
     checkinDates: [],
     activityName: "",
     themeName: "",
@@ -43827,7 +46733,7 @@ async function precheckTraeCheckin(credential, product, fetcher) {
 }
 async function claimTraeDailyCheckin(credential, product, fetcher = fetch, generation = 0, onRotate, userId, _retryCount = 0) {
   const uid = userId ?? credential.uid;
-  const response = await postJson2_trae324(TRAE_CHECKIN_CLAIM_PATH, credential, product, JSON.stringify({ req_source: TRAE_REQ_SOURCE }), fetcher, uid);
+  const response = await postJson2_trae329(TRAE_CHECKIN_CLAIM_PATH, credential, product, JSON.stringify({ req_source: TRAE_REQ_SOURCE }), fetcher, uid);
   const pending = { kind: "unconfirmed", coversToday: false, message: "\u672A\u786E\u8BA4\u4ECA\u65E5\u7B7E\u5230\u5230\u8D26\uFF0C\u8BF7\u7A0D\u540E\u5237\u65B0\u72B6\u6001" };
   if (!response.ok) {
     if (response.httpStatus === 0 || response.httpStatus >= 200 && response.httpStatus < 300) return pending;
@@ -43841,11 +46747,11 @@ async function claimTraeDailyCheckin(credential, product, fetcher = fetch, gener
   if (response.httpStatus !== 200) return pending;
   const status = await fetchTraeCheckinStatus(credential, product, fetcher);
   if (!status?.active || !status.todayCheckedIn) return pending;
-  const credit = [readNumber8_trae324(body, "credits"), readNumber8_trae324(body, "extra_credits"), status.dailyCredit].find((value) => value > 0) ?? 0;
+  const credit = [readNumber8_trae329(body, "credits"), readNumber8_trae329(body, "extra_credits"), status.dailyCredit].find((value) => value > 0) ?? 0;
   return { kind: "claimed", credit, streakDays: status.streakDays, isStreakDay: false };
 }
 async function fetchTraeCreditBalance(credential, product, fetcher = fetch) {
-  const result = await postJson2_trae324(
+  const result = await postJson2_trae329(
     TRAE_ENT_USAGE_PATH,
     credential,
     product,
@@ -43867,16 +46773,16 @@ async function fetchTraeCreditBalance(credential, product, fetcher = fetch) {
     if (typeof base !== "object" || base === null) continue;
     const quota = base.quota;
     if (typeof quota !== "object" || quota === null) continue;
-    const creditsLimit = readNumber8_trae324(quota, "credits_limit");
+    const creditsLimit = readNumber8_trae329(quota, "credits_limit");
     if (creditsLimit <= 0) continue;
     const usage = entry.usage;
-    const used = typeof usage === "object" && usage !== null ? readNumber8_trae324(usage, "credits_amount") : 0;
-    const expireSec = readNumber8_trae324(entry, "expire_time");
+    const used = typeof usage === "object" && usage !== null ? readNumber8_trae329(usage, "credits_amount") : 0;
+    const expireSec = readNumber8_trae329(entry, "expire_time");
     const deductionEndMs = expireSec > 0 ? expireSec * 1e3 : void 0;
     const pkg = {
       // ⚠️ 包名用 `display_desc`（实测"每月登录赠送"/"签到奖励"/"免费"），
       // 不是 `base.name` —— 后者实测为 undefined，旧代码全部回退成了"资源包"。
-      name: readString6_trae324(base, "display_desc") || readString6_trae324(entry, "display_desc") || "\u8D44\u6E90\u5305",
+      name: readString6_trae329(base, "display_desc") || readString6_trae329(entry, "display_desc") || "\u8D44\u6E90\u5305",
       unit: "credits",
       remaining: creditsLimit - used,
       total: creditsLimit,
