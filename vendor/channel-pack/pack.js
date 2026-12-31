@@ -29823,6 +29823,7 @@ var REF_PREFIX_TO_PROVIDER = [
   ["LOOMY", "loomy"],
   ["RACCOON", "raccoon"],
   // ⚠️ 第 12 个 provider（上游 2026-10-02 合并）—— 曾漏加，见上方注释 ②。
+  ["MINIMAXINTL", "minimaxintl"],
   ["MINIMAX", "minimax"],
   ["ZCODE", "zcode"],
   // ⚠️ 第 13 个 provider（opencode，2026-10-01）—— 与上面 minimax 同款坑：
@@ -60612,6 +60613,60 @@ function rankBuddyAccountsByBalance(accounts, options = {}) {
   return accounts.map((account, index) => ({ account, index, tier: buddyBalanceTier(account, options) })).sort((a, b) => a.tier - b.tier || a.index - b.index).map((entry) => entry.account);
 }
 
+// vendor/channel-pack/src/minimax-port-support.ts
+// 3.2.9 minimax-adapter 需要的排队响应检查（来自 3.2.9 model-queue.ts）
+async function checkQueuedResponse(response) {
+  if (!response.ok) {
+    const body = await response.clone().text().catch(() => void 0);
+    if (body !== void 0) throwIfModelQueued(body, response.headers);
+  } else if (response.body !== null && response.headers.get("content-type")?.includes("application/json")) {
+    const decoder = new TextDecoder();
+    let prefix = "";
+    const reader = response.body.getReader();
+    let cancelling;
+    const cancel = (reason) => {
+      cancelling ??= reader.cancel(reason).finally(() => reader.releaseLock());
+      return cancelling;
+    };
+    const body = new ReadableStream({
+      async pull(controller) {
+        try {
+          const { done, value: chunk } = await reader.read();
+          if (cancelling !== void 0) return;
+          if (done) {
+            reader.releaseLock();
+            controller.close();
+            return;
+          }
+          if (prefix !== void 0) {
+            prefix += decoder.decode(chunk, { stream: true });
+            if (prefix.length > 65536 || prefix.trimStart().length > 0 && !prefix.trimStart().startsWith("{")) {
+              prefix = void 0;
+            } else {
+              let parsed;
+              try {
+                parsed = JSON.parse(prefix);
+              } catch {
+              }
+              if (parsed !== void 0) {
+                prefix = void 0;
+                throwIfModelQueued(parsed, response.headers);
+              }
+            }
+          }
+          controller.enqueue(chunk);
+        } catch (error) {
+          await cancel(error).catch(() => {
+          });
+          controller.error(error);
+        }
+      },
+      cancel
+    });
+    return new Response(body, response);
+  }
+  return response;
+}
 // vendor/channel-pack/src/minimax-product.ts
 var MINIMAX_FALLBACK_MODELS = [
   {
@@ -60672,9 +60727,25 @@ var MINIMAX = {
   maxImageBytesInline: 10 * 1024 * 1024,
   maxRequestBodyBytes: 64 * 1024 * 1024
 };
+var MINIMAX_INTL = {
+  id: "minimaxintl",
+  displayName: "MiniMax Code \u56FD\u9645\u7248",
+  accountHost: "https://account.minimax.io",
+  apiHost: "https://agent.minimax.io",
+  region: "en",
+  buildEnv: "prod",
+  clientId: "mcode-public",
+  audience: "agent-backend",
+  scope: "agent.default",
+  defaultCredentialRef: "MINIMAXINTL_ACCESS_TOKEN",
+  fallbackModels: MINIMAX_FALLBACK_MODELS,
+  maxImageBytesInline: 10 * 1024 * 1024,
+  maxRequestBodyBytes: 64 * 1024 * 1024
+};
 var MINIMAX_DEVICE_CODE_PATH = "/oauth2/device/code";
 var MINIMAX_TOKEN_PATH = "/oauth2/token";
 var MINIMAX_MODELS_PATH = "/mavis/api/v1/models";
+var MINIMAX_USER_INFO_PATH = "/v1/api/user/info";
 var MINIMAX_INFER_PATH = "/mavis/api/v1/llm/v1/messages";
 var MINIMAX_SIGNIN_STATUS_PATH = "/minimax-cloud/api/v1/signin/status";
 var MINIMAX_SIGNIN_CLAIM_PATH = "/minimax-cloud/api/v1/signin/claim";
@@ -60682,7 +60753,9 @@ var MINIMAX_CREDIT_DETAILS_PATH = "/minimax-cloud/api/v1/credit/details";
 var MINIMAX_REQUEST_TIMEOUT_MS = 3e4;
 var MINIMAX_OAUTH_TIMEOUT_MS = 2e4;
 
+
 // vendor/channel-pack/src/minimax.ts
+import { createHash as createHash11 } from "node:crypto";
 function decodeJwtExpMs2(token) {
   const segments = token.split(".");
   if (segments.length !== 3 || segments[1] === void 0) return void 0;
@@ -60727,11 +60800,83 @@ function minimaxHeaders(credential) {
   headers.set("Accept", "application/json");
   return headers;
 }
+var MINIMAX_SIGN_SECRET = "I*7Cf%WZ#S&%1RlZJ&C2";
+var MINIMAX_WEB_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+var MINIMAX_CHECKIN_QUERY = Object.freeze({
+  device_platform: "web",
+  is_desktop: "1",
+  desktop_version: "0.6.12",
+  client: "web",
+  os_name: "macOS",
+  browser_name: "Chrome",
+  device_memory: "16",
+  cpu_core_num: "4",
+  browser_language: "zh-CN",
+  browser_platform: "MacIntel",
+  screen_width: "1680",
+  screen_height: "1050"
+});
+function md5Hex(value) {
+  return createHash11("md5").update(value, "utf8").digest("hex");
+}
+function buildMinimaxSignedRequest(options) {
+  const nowMs = options.nowMs ?? Date.now();
+  const timestamp = Math.floor(nowMs / 1e3);
+  const lang = options.lang ?? (options.product.id === "minimaxintl" ? "en" : "zh");
+  const platform = options.platform ?? process.platform;
+  const timezoneOffsetSec = options.timezoneOffsetSec ?? -new Date(nowMs).getTimezoneOffset() * 60;
+  const params = new URLSearchParams({
+    device_platform: "mcode",
+    biz_id: "3",
+    app_id: "3001",
+    version_code: "22201",
+    unix: String(nowMs),
+    timezone_offset: String(timezoneOffsetSec),
+    sys_language: lang,
+    lang,
+    device_id: "0",
+    os_name: platform,
+    browser_name: "mcode",
+    user_id: (options.userId ?? "").trim() || "0",
+    client: "mcode"
+  });
+  const checkin = options.method === "GET" && options.path === MINIMAX_SIGNIN_STATUS_PATH || options.method === "POST" && options.path === MINIMAX_SIGNIN_CLAIM_PATH;
+  if (checkin) {
+    for (const [key, value] of Object.entries(MINIMAX_CHECKIN_QUERY)) params.set(key, value);
+    const userId = params.get("user_id");
+    const identity = userId && userId !== "0" ? `user:${userId}` : `token:${options.accessToken}`;
+    const digest = createHash11("sha256").update(`minimax-checkin:${options.product.id}:${identity}`).digest();
+    digest.writeUInt8(digest.readUInt8(6) & 15 | 128, 6);
+    digest.writeUInt8(digest.readUInt8(8) & 63 | 128, 8);
+    const hex = digest.toString("hex", 0, 16);
+    params.set("uuid", [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-"));
+    params.set("device_id", String(1e7 + digest.readUInt32BE(16) % 9e7));
+  }
+  if (options.timezoneId !== void 0) params.set("timezone_id", options.timezoneId);
+  const url = new URL(`${options.product.apiHost}${options.path}`);
+  url.search = params.toString();
+  const pathAndQuery = url.pathname + url.search;
+  const bodyForDigest = options.body ?? "{}";
+  const headers = new Headers();
+  headers.set("Accept", "application/json");
+  headers.set("Content-Type", "application/json");
+  headers.set("User-Agent", checkin ? MINIMAX_WEB_USER_AGENT : "MiniMaxCode");
+  headers.set("Authorization", `Bearer ${options.accessToken}`);
+  headers.set("yy", md5Hex(`${encodeURIComponent(pathAndQuery)}_${bodyForDigest}${md5Hex(String(nowMs))}ooui`));
+  headers.set("x-timestamp", String(timestamp));
+  headers.set("x-signature", md5Hex(`${timestamp}${MINIMAX_SIGN_SECRET}${options.body ?? ""}`));
+  return {
+    url: url.toString(),
+    headers,
+    ...options.body === void 0 ? {} : { body: options.body }
+  };
+}
 function minimaxInferHeaders(credential) {
   const headers = new Headers();
   headers.set("Authorization", `Bearer ${credential.access_token}`);
   headers.set("Content-Type", "application/json");
   headers.set("Accept", "text/event-stream");
+  headers.set("Accept-Encoding", "identity");
   return headers;
 }
 function positiveInt(value) {
@@ -60759,13 +60904,15 @@ function normalizeMinimaxModel(raw) {
   if (id === void 0) return void 0;
   const name2 = nonEmptyString(record.name) ?? id;
   const limit = typeof record.limit === "object" && record.limit !== null ? record.limit : {};
-  const options = Array.isArray(record.context_window_options) ? record.context_window_options.filter((v) => positiveInt(v) !== void 0) : [];
+  const rawOptions = record.context_window_options ?? record.contextWindowOptions ?? record.context_options;
+  const options = Array.isArray(rawOptions) ? rawOptions.filter((v) => positiveInt(v) !== void 0) : [];
   const limitContext = positiveInt(limit.context);
-  const contextWindow = options.length > 0 ? Math.max(...options) : limitContext;
+  const contextWindow = options.length > 0 ? Math.max(...options, limitContext ?? 0) : limitContext;
   const modalities = typeof record.modalities === "object" && record.modalities !== null ? record.modalities : {};
-  const inputs = Array.isArray(modalities.input) ? modalities.input.filter((v) => typeof v === "string") : [];
-  const effortOptions = stringArray(record.effort_options);
-  const rawDefault = nonEmptyString(record.default_effort);
+  const inputs = Array.isArray(modalities.input) ? modalities.input.filter((v) => typeof v === "string").map((v) => v.toLowerCase()) : [];
+  const thinking = typeof record.thinking === "object" && record.thinking !== null && !Array.isArray(record.thinking) ? record.thinking : {};
+  const effortOptions = stringArray(thinking.effortOptions ?? thinking.effort_options ?? record.effort_options);
+  const rawDefault = nonEmptyString(thinking.defaultEffort ?? thinking.default_effort ?? record.default_effort);
   const defaultEffort = rawDefault !== void 0 && effortOptions?.includes(rawDefault) === true ? rawDefault : void 0;
   const thinkingConfig = typeof record.thinking_config === "object" && record.thinking_config !== null ? record.thinking_config : void 0;
   const thinkingMode = thinkingConfig === void 0 ? void 0 : nonEmptyString(thinkingConfig.mode);
@@ -60797,6 +60944,1776 @@ function fallbackToEntry(model) {
 function minimaxFallbackEntries(product = MINIMAX) {
   return product.fallbackModels.map(fallbackToEntry);
 }
+
+
+// vendor/channel-pack/src/minimax-credits.ts
+import { createHash as createHash12 } from "node:crypto";
+
+
+// vendor/channel-pack/src/minimax-credits.ts
+var MINIMAX_SIGNIN_STATUS = Object.freeze({
+  Upcoming: 1,
+  Claimable: 2,
+  Claimed: 3,
+  Disabled: 4
+});
+var MINIMAX_CLAIM_RESULT = Object.freeze({
+  Claimed: 1,
+  AlreadyClaimed: 2
+});
+var MINIMAX_PANEL_SCENE = Object.freeze({
+  Unknown: 0,
+  First: 1,
+  Active: 2,
+  Completed: 3,
+  Broken: 4
+});
+var MINIMAX_SIGNIN_STATUS_VALUES = Object.values(MINIMAX_SIGNIN_STATUS);
+var MINIMAX_PANEL_SCENE_VALUES = Object.values(MINIMAX_PANEL_SCENE);
+function resolveMinimaxTimezoneId(resolve2 = () => Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  try {
+    const zone = resolve2();
+    return typeof zone === "string" && zone.trim().length > 0 ? zone.trim() : "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+function finiteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : void 0;
+}
+function looseAmount(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : void 0;
+  if (typeof value !== "string") return void 0;
+  const trimmed = value.trim();
+  if (trimmed === "") return void 0;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : void 0;
+}
+function parseMinimaxSigninPanel(data) {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return void 0;
+  const record = data;
+  const scene = finiteNumber(record.scene);
+  if (scene === void 0 || !MINIMAX_PANEL_SCENE_VALUES.includes(scene)) return void 0;
+  const rawDays = record.days;
+  if (!Array.isArray(rawDays) || rawDays.length !== 7) return void 0;
+  const days = [];
+  const seen = /* @__PURE__ */ new Set();
+  let claimable = 0;
+  let today = 0;
+  for (const raw of rawDays) {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return void 0;
+    const day = raw;
+    const dayNo = finiteNumber(day.day_no);
+    const points = finiteNumber(day.points);
+    const status = finiteNumber(day.status);
+    const bonusRaw = day.bonus_points;
+    const bonusPoints = bonusRaw === void 0 ? 0 : finiteNumber(bonusRaw);
+    if (dayNo === void 0 || !Number.isInteger(dayNo) || dayNo < 1 || dayNo > 7) return void 0;
+    if (seen.has(dayNo)) return void 0;
+    if (points === void 0 || points < 0) return void 0;
+    if (bonusPoints === void 0 || bonusPoints < 0) return void 0;
+    if (typeof day.is_today !== "boolean") return void 0;
+    if (status === void 0 || !MINIMAX_SIGNIN_STATUS_VALUES.includes(status)) {
+      return void 0;
+    }
+    seen.add(dayNo);
+    if (status === MINIMAX_SIGNIN_STATUS.Claimable) claimable++;
+    if (day.is_today) today++;
+    days.push({ dayNo, points, bonusPoints, status, isToday: day.is_today });
+  }
+  if (claimable > 1 || today > 1) return void 0;
+  return { scene, days };
+}
+function minimaxPanelToCheckinStatus(panel) {
+  const today = panel.days.find((day) => day.isToday);
+  const claimedToday = today !== void 0 && today.status === MINIMAX_SIGNIN_STATUS.Claimed;
+  const sorted = [...panel.days].sort((a, b) => a.dayNo - b.dayNo);
+  const todayIndex = sorted.findIndex((day) => day.isToday);
+  let streakDays = 0;
+  if (todayIndex >= 0) {
+    let index = sorted[todayIndex]?.status === MINIMAX_SIGNIN_STATUS.Claimed ? todayIndex : sorted[todayIndex]?.status === MINIMAX_SIGNIN_STATUS.Claimable ? todayIndex - 1 : -1;
+    for (; index >= 0; index -= 1) {
+      if (sorted[index]?.status !== MINIMAX_SIGNIN_STATUS.Claimed) break;
+      streakDays += 1;
+    }
+  }
+  const claimable = panel.days.find((day) => day.status === MINIMAX_SIGNIN_STATUS.Claimable);
+  const target = today ?? claimable;
+  return {
+    active: true,
+    todayCheckedIn: claimedToday,
+    ...!claimedToday && today?.status !== MINIMAX_SIGNIN_STATUS.Claimable ? { todayUnknown: true } : {},
+    streakDays,
+    // ⚠️ points 就是总数，不相加 bonus_points
+    dailyCredit: target?.points ?? 0,
+    todayCredit: claimedToday ? today?.points ?? 0 : 0,
+    // ⚠️⚠️ **本字段当前不可判读，且几乎恒为 `true`**（2026-09-29 实测发现，
+    // **未修复** —— 因为缺权威语义依据，不擅自改）。
+    //
+    // 实测本机 7 天面板：`bonus_points` 是 **800 档日 400 / 2000 档日 1000**，
+    // **七天全都有值**。故 `bonusPoints > 0` 恒真，不携带任何信息 ——
+    // 与 `credit/details` 那个 `total_count` 误读（见 `fetchMinimaxCreditBalance`）
+    // 是**同一类缺陷形态**：拿一个「在已知样本上恰好符合预期」的字段当判据。
+    //
+    // 危害**目前为零**：`isStreakDay` 在 RPC（`computeClaimSummary` 只用
+    // `credit`）与 Channel Pack UI 上**都没有消费者**（已全仓检索确认）。
+    // 但语义仍是错的：`bonus_points` 看起来是「该日的额外奖励数额」，
+    // **不是**「今天是连续奖励日」的布尔标志。
+    //
+    // 客户端权威实现（`.minimax-forensics/shared-dist/daily-signin.js`）里
+    // **根本没有 `isStreakDay` 这个概念** —— 它只有 `getCurrentSigninStreak()`
+    //（与我们的 `streakDays` 逐行一致）。故无法从客户端反推正确判据。
+    // ⚠️ 要改先拿到 `bonus_points` 的权威语义（或真实「非连续日」样本），
+    // **不要**凭猜测把它改成别的表达式。
+    isStreakDay: (target?.bonusPoints ?? 0) > 0,
+    totalCredits: 0,
+    checkinDates: [],
+    activityName: "",
+    themeName: "",
+    endTime: ""
+  };
+}
+function unwrapEnvelopeData(payload) {
+  const nested = payload.data;
+  return typeof nested === "object" && nested !== null && !Array.isArray(nested) ? nested : payload;
+}
+async function sendMinimaxRequest(url, headers, init, fetcher) {
+  try {
+    const response = await fetcher(url, {
+      method: init.method,
+      redirect: init.redirect,
+      headers,
+      ...init.body === void 0 ? {} : { body: init.body },
+      signal: AbortSignal.timeout(MINIMAX_REQUEST_TIMEOUT_MS)
+    });
+    const text = await response.text();
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      return {
+        ok: false,
+        code: response.status,
+        message: response.status === 401 || response.status === 403 ? `\u51ED\u636E\u5DF2\u5931\u6548\uFF08HTTP ${response.status}\uFF09\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55\u8BE5\u8D26\u53F7` : `\u670D\u52A1\u7AEF\u8FD4\u56DE\u4E86\u975E JSON \u54CD\u5E94\uFF08HTTP ${response.status}\uFF09`
+      };
+    }
+    if (typeof payload !== "object" || payload === null) {
+      return { ok: false, code: -1, message: "\u54CD\u5E94\u65E0\u6CD5\u89E3\u6790" };
+    }
+    if (!response.ok) return { ok: false, code: response.status, message: `\u79EF\u5206\u670D\u52A1\u8BF7\u6C42\u5931\u8D25\uFF08HTTP ${response.status}\uFF09` };
+    const record = payload;
+    const baseResp = typeof record.base_resp === "object" && record.base_resp !== null ? record.base_resp : {};
+    const statusCode = looseAmount(baseResp.status_code);
+    if (baseResp.status_code !== void 0 && statusCode === void 0) {
+      return { ok: false, code: -1, message: "\u79EF\u5206\u670D\u52A1\u8FD4\u56DE\u4E86\u65E0\u6548\u72B6\u6001\u7801" };
+    }
+    const statusMsg = typeof baseResp.status_msg === "string" ? baseResp.status_msg : "";
+    if (statusCode !== void 0 && statusCode !== 0) {
+      return { ok: false, code: statusCode, message: statusMsg || `\u4E1A\u52A1\u9519\u8BEF ${statusCode}` };
+    }
+    return { ok: true, payload: record };
+  } catch (error) {
+    return {
+      ok: false,
+      code: -1,
+      message: error instanceof Error ? error.message : String(error)
+    };
+  }
+}
+async function requestEnvelope(url, credential, init, fetcher) {
+  const headers = minimaxHeaders(credential);
+  if (init.body !== void 0) headers.set("Content-Type", "application/json");
+  return sendMinimaxRequest(url, headers, init, fetcher);
+}
+var MINIMAX_USER_ID_CACHE_TTL_MS = 30 * 60 * 1e3;
+var MINIMAX_USER_ID_FAILURE_TTL_MS = 60 * 1e3;
+var MINIMAX_USER_ID_CACHE_LIMIT = 128;
+var minimaxUserIdCache = /* @__PURE__ */ new Map();
+function recordOf(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
+}
+function trimmedString(value) {
+  if (typeof value !== "string") return void 0;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : void 0;
+}
+function rememberMinimaxUserId(key, id, expiresAt) {
+  if (!minimaxUserIdCache.has(key) && minimaxUserIdCache.size >= MINIMAX_USER_ID_CACHE_LIMIT) {
+    const oldest = minimaxUserIdCache.keys().next().value;
+    if (oldest !== void 0) minimaxUserIdCache.delete(oldest);
+  }
+  minimaxUserIdCache.set(key, { id, expiresAt });
+}
+async function resolveMinimaxUserId(credential, fetcher, product) {
+  const known = trimmedString(credential.account_id);
+  if (!trimmedString(credential.access_token)) return known ?? "0";
+  const now = Date.now();
+  const cacheKey = createHash12("sha256").update(product.apiHost).update("\n").update(credential.access_token).digest("hex");
+  const cached2 = minimaxUserIdCache.get(cacheKey);
+  if (cached2 !== void 0 && cached2.expiresAt > now) return cached2.id ?? "0";
+  const request = buildMinimaxSignedRequest({
+    accessToken: credential.access_token,
+    product,
+    path: MINIMAX_USER_INFO_PATH,
+    method: "GET",
+    userId: "0",
+    nowMs: now
+  });
+  const result = await sendMinimaxRequest(request.url, request.headers, { method: "GET" }, fetcher);
+  let id;
+  if (result.ok) {
+    const data = unwrapEnvelopeData(result.payload);
+    const info = recordOf(data.userInfo) ?? recordOf(data.user_info) ?? recordOf(result.payload.userInfo) ?? recordOf(result.payload.user_info);
+    const raw = info?.realUserID ?? info?.real_user_id;
+    id = typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 ? String(raw) : trimmedString(raw);
+  }
+  const resolved = id ?? known;
+  const ttl = id === void 0 ? MINIMAX_USER_ID_FAILURE_TTL_MS : MINIMAX_USER_ID_CACHE_TTL_MS;
+  rememberMinimaxUserId(cacheKey, resolved, now + ttl);
+  return resolved ?? "0";
+}
+async function requestSignedMinimaxEnvelope(credential, product, fetcher, init) {
+  const request = buildMinimaxSignedRequest({
+    accessToken: credential.access_token,
+    product,
+    path: init.path,
+    method: init.method,
+    body: init.body,
+    userId: init.userId,
+    timezoneId: init.timezoneId
+  });
+  return sendMinimaxRequest(
+    request.url,
+    request.headers,
+    {
+      method: init.method,
+      // 签名绑定原始路径，不能向跳转目标重放。
+      redirect: "manual",
+      ...request.body === void 0 ? {} : { body: request.body }
+    },
+    fetcher
+  );
+}
+async function fetchMinimaxSigninStatus(credential, fetcher = fetch, product = MINIMAX) {
+  const userId = await resolveMinimaxUserId(credential, fetcher, product);
+  const result = await requestSignedMinimaxEnvelope(credential, product, fetcher, {
+    path: MINIMAX_SIGNIN_STATUS_PATH,
+    method: "GET",
+    userId,
+    timezoneId: resolveMinimaxTimezoneId()
+  });
+  if (!result.ok) return null;
+  const panel = parseMinimaxSigninPanel(unwrapEnvelopeData(result.payload));
+  return panel === void 0 ? null : minimaxPanelToCheckinStatus(panel);
+}
+async function fetchMinimaxCreditGrantSnapshot(credential, fetcher, product) {
+  const url = product.apiHost + MINIMAX_CREDIT_DETAILS_PATH;
+  const result = await requestEnvelope(url, credential, { method: "GET" }, fetcher);
+  if (!result.ok) return null;
+  const data = unwrapEnvelopeData(result.payload);
+  const count2 = looseAmount(data.total_count);
+  if (data.total_count !== void 0 && count2 === void 0) return null;
+  const rows = data.details === void 0 && count2 === 0 ? [] : data.details;
+  if (!Array.isArray(rows) || count2 !== void 0 && rows.length !== count2) return null;
+  const grants = /* @__PURE__ */ new Map();
+  for (const row of rows) {
+    const item = recordOf(row);
+    const time = looseAmount(item?.granted_at_ms);
+    const amount = looseAmount(item?.granted_amount);
+    if (time === void 0 || !Number.isSafeInteger(time) || time <= 0 || amount === void 0 || amount <= 0) return null;
+    const amounts = grants.get(time) ?? [];
+    amounts.push(amount);
+    grants.set(time, amounts);
+  }
+  return grants;
+}
+function confirmedGrant(before, after, points, started) {
+  if (points === void 0 || points <= 0) return void 0;
+  const ended = Date.now();
+  if (ended < started) return void 0;
+  const earliest = Math.floor(started / 1e3) * 1e3;
+  let match;
+  for (const [time, amounts] of after) {
+    if (time < earliest || time > ended || before.has(time)) continue;
+    for (const amount of amounts) {
+      if (amount !== points) continue;
+      if (match !== void 0) return void 0;
+      match = amount;
+    }
+  }
+  return match;
+}
+async function claimMinimaxDailyCheckin(credential, fetcher = fetch, product = MINIMAX) {
+  const userId = await resolveMinimaxUserId(credential, fetcher, product);
+  const before = await fetchMinimaxCreditGrantSnapshot(credential, fetcher, product);
+  const started = Date.now();
+  const result = await requestSignedMinimaxEnvelope(credential, product, fetcher, {
+    path: MINIMAX_SIGNIN_CLAIM_PATH,
+    method: "POST",
+    body: "{}",
+    userId,
+    timezoneId: resolveMinimaxTimezoneId()
+  });
+  if (!result.ok) {
+    return { kind: "failed", code: result.code, message: result.message };
+  }
+  const data = unwrapEnvelopeData(result.payload);
+  const claimResult = looseAmount(data.claim_result);
+  if (claimResult === MINIMAX_CLAIM_RESULT.AlreadyClaimed) {
+    return { kind: "already-claimed", message: "\u4ECA\u65E5\u5DF2\u7B7E\u5230" };
+  }
+  if (claimResult !== MINIMAX_CLAIM_RESULT.Claimed) {
+    return { kind: "failed", code: -1, message: "\u7B7E\u5230\u54CD\u5E94\u7F3A\u5C11\u6709\u6548\u7684 claim_result" };
+  }
+  if (before === null) {
+    return {
+      kind: "unconfirmed",
+      coversToday: false,
+      message: "\u7B7E\u5230\u8BF7\u6C42\u5DF2\u63D0\u4EA4\uFF0C\u4F46\u79EF\u5206\u660E\u7EC6\u6682\u4E0D\u53EF\u7528\uFF0C\u65E0\u6CD5\u786E\u8BA4\u5230\u8D26"
+    };
+  }
+  const after = await fetchMinimaxCreditGrantSnapshot(credential, fetcher, product);
+  if (after === null) {
+    return {
+      kind: "unconfirmed",
+      coversToday: false,
+      message: "\u7B7E\u5230\u8BF7\u6C42\u5DF2\u63D0\u4EA4\uFF0C\u4F46\u79EF\u5206\u660E\u7EC6\u67E5\u8BE2\u5931\u8D25\uFF0C\u65E0\u6CD5\u786E\u8BA4\u5230\u8D26"
+    };
+  }
+  const panel = parseMinimaxSigninPanel(data.panel);
+  const status = panel === void 0 ? void 0 : minimaxPanelToCheckinStatus(panel);
+  const credit = confirmedGrant(before, after, looseAmount(data.points), started);
+  if (credit === void 0 || status && !status.todayCheckedIn) {
+    return {
+      kind: "unconfirmed",
+      coversToday: false,
+      message: "\u6CA1\u6709\u5339\u914D\u672C\u6B21\u7B7E\u5230\u7684\u65B0\u589E\u79EF\u5206\u660E\u7EC6\uFF0C\u672A\u786E\u8BA4\u5230\u8D26"
+    };
+  }
+  return {
+    kind: "claimed",
+    credit: roundCredits(credit),
+    streakDays: status?.streakDays ?? 0,
+    isStreakDay: status?.isStreakDay ?? false
+  };
+}
+async function fetchMinimaxCreditBalance(credential, fetcher = fetch, product = MINIMAX) {
+  const url = `${product.apiHost}${MINIMAX_CREDIT_DETAILS_PATH}`;
+  const result = await requestEnvelope(url, credential, { method: "GET" }, fetcher);
+  if (!result.ok) return null;
+  const data = unwrapEnvelopeData(result.payload);
+  const details = Array.isArray(data.details) ? data.details : void 0;
+  if (details === void 0 && finiteNumber(data.total_count) === void 0) return null;
+  let total = 0;
+  for (const entry of details ?? []) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const remaining = looseAmount(entry.remaining_amount);
+    if (remaining !== void 0) total += remaining;
+  }
+  return { total: roundCredits(total), packages: [], expiredTotal: 0 };
+}
+
+
+// vendor/channel-pack/src/minimax-network.ts
+function minimaxSiteFetch(fetcher) {
+  return async (input, init) => {
+    if (input instanceof Request) return fetcher(input, init);
+    let url = new URL(String(input));
+    let method = (init?.method ?? "GET").toUpperCase();
+    let body = init?.body;
+    let headers = new Headers(init?.headers);
+    for (let hops = 0; ; hops++) {
+      const response = await fetcher(url.toString(), { ...init, method, body, headers, redirect: "manual" });
+      const location = [301, 302, 303, 307, 308].includes(response.status) ? response.headers.get("location") : null;
+      if (!location || init?.redirect === "manual") return response;
+      let next;
+      try {
+        next = new URL(location, url);
+      } catch {
+        return response;
+      }
+      if (next.origin !== url.origin) {
+        await response.body?.cancel().catch(() => {
+        });
+        throw new Error(`MiniMax \u8BF7\u6C42\u88AB\u8F6C\u81F3\u53E6\u4E00\u7AD9\u70B9\uFF08HTTP ${response.status}\uFF09\uFF0C\u8BF7\u68C0\u67E5\u5F53\u524D\u7F51\u7EDC\u51FA\u53E3`);
+      }
+      if (hops >= 5 || (response.status === 307 || response.status === 308) && body != null && typeof body !== "string" && !(body instanceof URLSearchParams)) return response;
+      await response.body?.cancel().catch(() => {
+      });
+      if (![307, 308].includes(response.status) && method !== "GET" && method !== "HEAD") {
+        method = "GET";
+        body = void 0;
+        headers = new Headers(headers);
+        headers.delete("content-type");
+        headers.delete("content-length");
+      }
+      url = next;
+    }
+  };
+}
+
+
+// vendor/channel-pack/src/minimax-adapter.ts
+
+
+// vendor/channel-pack/src/minimax-messages.ts
+function buildMinimaxMessagesPayload(options) {
+  const payload = {
+    model: options.model,
+    stream: true,
+    messages: serializeMinimaxMessages(options.messages, options.images)
+  };
+  if (options.maxTokens !== void 0) payload.max_tokens = options.maxTokens;
+  const systemText = [...new Set([options.system, collectHarnessSystem(options.messages)].filter((text) => typeof text === "string" && text !== ""))].join("\n\n");
+  if (systemText !== "") payload.system = systemText;
+  if (options.temperature !== void 0) payload.temperature = options.temperature;
+  if (options.stop !== void 0 && options.stop.length > 0) payload.stop_sequences = [...options.stop];
+  if (options.tools !== void 0 && options.tools.length > 0) {
+    payload.tools = options.tools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      input_schema: tool.parameters
+    }));
+  }
+  if (options.effort === "none") {
+    payload.thinking = { type: "disabled" };
+    return payload;
+  }
+  if (options.effort === "on") {
+    payload.thinking = { type: "adaptive" };
+    return payload;
+  }
+  if (options.requiresAdaptiveThinking === true) {
+    payload.thinking = { type: "adaptive" };
+    if (options.effort !== void 0) payload.output_config = { effort: options.effort };
+  } else if (options.effort !== void 0) {
+    payload.thinking = { type: "adaptive" };
+    payload.output_config = { effort: options.effort };
+  }
+  return payload;
+}
+function blockText(block) {
+  if (block.type === "text") return block.text;
+  if (block.type === "reasoning") return block.text;
+  return "";
+}
+function serializeMinimaxMessages(messages, images) {
+  const normalized = normalizeHarnessMessages(
+    messages
+  );
+  const { keepCallIds, keepResultIds } = resolveToolPairing(normalized);
+  const out = [];
+  let pendingAssistant;
+  let pendingToolResults = [];
+  const commitPending = () => {
+    if (pendingAssistant === void 0 && pendingToolResults.length === 0) return;
+    if (pendingAssistant !== void 0) out.push(pendingAssistant);
+    if (pendingToolResults.length > 0) {
+      out.push({ role: "user", content: pendingToolResults });
+      pendingToolResults = [];
+    }
+    pendingAssistant = void 0;
+  };
+  for (const message of normalized) {
+    if (message.role === "system") continue;
+    const content = [];
+    let blocks = 0;
+    for (const block of message.content) {
+      blocks++;
+      if (block.type === "tool-call") {
+        if (!keepCallIds.has(String(block.id))) continue;
+        content.push({
+          type: "tool_use",
+          id: block.id,
+          name: block.name,
+          // ⚠️ 解析成对象；失败退化 `{}`（不编造参数，也不丢块）
+          input: parseToolArguments3(block.arguments)
+        });
+        continue;
+      }
+      if (block.type === "tool-result") {
+        if (!keepResultIds.has(String(block.toolCallId))) continue;
+        pendingToolResults.push({
+          type: "tool_result",
+          tool_use_id: block.toolCallId,
+          // ⚠️ 工具结果内的图片也要内联（否则「工具返回截图」的场景会丢图）。
+          content: serializeToolResultContent(block.content, images),
+          ...block.isError === true ? { is_error: true } : {}
+        });
+        continue;
+      }
+      if (block.type === "image") {
+        const ref = block.attachment;
+        const attachmentId = typeof ref?.attachmentId === "string" ? ref.attachmentId : void 0;
+        const inline = attachmentId === void 0 ? void 0 : images?.get(attachmentId);
+        if (inline === void 0) {
+          throw new Error(
+            "minimax: \u56FE\u7247\u672A\u80FD\u5185\u8054\uFF08\u9644\u4EF6\u670D\u52A1\u4E0D\u53EF\u7528\u6216\u8BFB\u53D6\u5931\u8D25\uFF09\uFF0C\u62D2\u7EDD\u53D1\u51FA\u7F3A\u5C11\u56FE\u7247\u7684\u8BF7\u6C42"
+          );
+        }
+        content.push({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: inline.mediaType,
+            data: inline.data
+          }
+        });
+        continue;
+      }
+      const text = blockText(block);
+      if (text === "") continue;
+      if (message.role === "assistant" && block.type === "reasoning") {
+        continue;
+      }
+      content.push({ type: "text", text });
+    }
+    const isPureToolMessage = message.role !== "assistant" && content.length === 0 && blocks > 0;
+    if (isPureToolMessage) continue;
+    if (message.role === "assistant") {
+      commitPending();
+      if (content.length === 0) continue;
+      pendingAssistant = { role: "assistant", content };
+      continue;
+    }
+    commitPending();
+    if (content.length > 0) out.push({ role: "user", content });
+  }
+  commitPending();
+  return out;
+}
+function serializeToolResultContent(blocks, images) {
+  const out = [];
+  for (const block of blocks) {
+    if (block.type === "image") {
+      const ref = block.attachment;
+      const attachmentId = typeof ref?.attachmentId === "string" ? ref.attachmentId : void 0;
+      const inline = attachmentId === void 0 ? void 0 : images?.get(attachmentId);
+      if (inline !== void 0) {
+        out.push({
+          type: "image",
+          source: { type: "base64", media_type: inline.mediaType, data: inline.data }
+        });
+      }
+      continue;
+    }
+    const text = blockText(block);
+    if (text !== "") out.push({ type: "text", text });
+  }
+  return out;
+}
+function parseToolArguments3(raw) {
+  if (raw.trim() === "") return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function mapMinimaxStopReason(reason) {
+  const text = typeof reason === "string" ? reason : "";
+  if (text === "tool_use") return { kind: "tool-calls" };
+  if (text === "max_tokens") return { kind: "max-tokens" };
+  if (text === "refusal") return { kind: "stop" };
+  return { kind: "stop" };
+}
+function readMinimaxUsage(raw) {
+  if (typeof raw !== "object" || raw === null) return {};
+  const u = raw;
+  const out = {};
+  const input = nonNegativeInt2(u.input_tokens);
+  if (input !== void 0) out.inputTokens = input;
+  const output = nonNegativeInt2(u.output_tokens);
+  if (output !== void 0) out.outputTokens = output;
+  const cacheRead = nonNegativeInt2(u.cache_read_input_tokens);
+  if (cacheRead !== void 0) out.cacheReadTokens = cacheRead;
+  const cacheWrite = nonNegativeInt2(u.cache_creation_input_tokens);
+  if (cacheWrite !== void 0) out.cacheWriteTokens = cacheWrite;
+  const details = u.output_tokens_details;
+  if (typeof details === "object" && details !== null) {
+    const thinking = nonNegativeInt2(details.thinking_tokens);
+    if (thinking !== void 0) out.reasoningTokens = thinking;
+  }
+  return out;
+}
+function nonNegativeInt2(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : void 0;
+}
+async function* consumeMinimaxSse(options) {
+  const reader = options.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let eventName = "";
+  const blocks = /* @__PURE__ */ new Map();
+  let stopReason;
+  let usage = { inputTokens: 0, outputTokens: 0 };
+  let sawAnyChunk = false;
+  const processLine = async function* (rawLine) {
+    options.signal?.throwIfAborted();
+    const line2 = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    if (line2 === "") {
+      eventName = "";
+      return;
+    }
+    if (line2.startsWith("event:")) {
+      eventName = line2.slice(6).trim();
+      return;
+    }
+    if (!line2.startsWith("data:")) return;
+    const data = line2.slice(5).trim();
+    if (data === "") return;
+    let parsed;
+    try {
+      parsed = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (typeof parsed !== "object" || parsed === null) return;
+    throwIfModelQueued(parsed);
+    const frame = parsed;
+    const type = typeof frame.type === "string" ? frame.type : eventName;
+    if (type === "error") {
+      const error = frame.error;
+      const message = typeof error === "object" && error !== null ? String(error.message ?? "\u672A\u77E5\u9519\u8BEF") : "\u672A\u77E5\u9519\u8BEF";
+      throw new Error(`minimax: \u6D41\u5185\u9519\u8BEF\uFF1A${message}`);
+    }
+    if (type === "message_start") {
+      const message = frame.message;
+      if (typeof message === "object" && message !== null) {
+        usage = { ...usage, ...readMinimaxUsage(message.usage) };
+      }
+      return;
+    }
+    if (type === "content_block_start") {
+      const index = nonNegativeInt2(frame.index) ?? 0;
+      const block = frame.content_block;
+      if (typeof block !== "object" || block === null) return;
+      const b = block;
+      const kind = b.type;
+      if (kind === "thinking") {
+        blocks.set(index, { type: "reasoning", text: "", toolArgs: "" });
+        sawAnyChunk = true;
+        yield { type: "block-start", index, blockType: "reasoning" };
+      } else if (kind === "text") {
+        blocks.set(index, { type: "text", text: "", toolArgs: "" });
+        sawAnyChunk = true;
+        yield { type: "block-start", index, blockType: "text" };
+      } else if (kind === "tool_use") {
+        const id = typeof b.id === "string" ? b.id : "";
+        const name2 = typeof b.name === "string" ? b.name : "";
+        const input = typeof b.input === "object" && b.input !== null && !Array.isArray(b.input) ? b.input : void 0;
+        blocks.set(index, { type: "tool-call", text: "", toolId: id, toolName: name2, toolArgs: "", ...input === void 0 ? {} : { toolInitialInput: input } });
+        sawAnyChunk = true;
+        yield { type: "block-start", index, blockType: "tool-call" };
+      }
+      return;
+    }
+    if (type === "content_block_delta") {
+      const index = nonNegativeInt2(frame.index) ?? 0;
+      const delta = frame.delta;
+      if (typeof delta !== "object" || delta === null) return;
+      const d = delta;
+      const state = blocks.get(index);
+      if (d.type === "text_delta" && typeof d.text === "string") {
+        if (state !== void 0) state.text += d.text;
+        yield { type: "text-delta", index, text: d.text };
+      } else if (d.type === "thinking_delta" && typeof d.thinking === "string") {
+        if (state !== void 0) state.text += d.thinking;
+        yield { type: "reasoning-delta", index, text: d.thinking };
+      } else if (d.type === "input_json_delta" && typeof d.partial_json === "string") {
+        if (state !== void 0) state.toolArgs += d.partial_json;
+        yield {
+          type: "tool-call-delta",
+          index,
+          id: ToolCallId6(state?.toolId ?? ""),
+          ...state?.toolName !== void 0 ? { name: state.toolName } : {},
+          argumentsDelta: d.partial_json
+        };
+      }
+      return;
+    }
+    if (type === "content_block_stop") {
+      const index = nonNegativeInt2(frame.index) ?? 0;
+      const state = blocks.get(index);
+      if (state === void 0) return;
+      let block;
+      if (state.type === "text") {
+        block = { type: "text", text: state.text };
+      } else if (state.type === "reasoning") {
+        block = { type: "reasoning", text: state.text };
+      } else {
+        if (state.toolArgs === "") {
+          state.toolArgs = JSON.stringify(state.toolInitialInput ?? {});
+          yield {
+            type: "tool-call-delta",
+            index,
+            id: ToolCallId6(state.toolId ?? ""),
+            ...state.toolName !== void 0 ? { name: state.toolName } : {},
+            argumentsDelta: state.toolArgs
+          };
+          options.signal?.throwIfAborted();
+        }
+        block = {
+          type: "tool-call",
+          id: ToolCallId6(state.toolId ?? ""),
+          name: state.toolName ?? "",
+          arguments: state.toolArgs
+        };
+      }
+      blocks.delete(index);
+      yield { type: "block-end", index, block };
+      return;
+    }
+    if (type === "message_delta") {
+      const delta = frame.delta;
+      if (typeof delta === "object" && delta !== null) {
+        stopReason = delta.stop_reason;
+      }
+      usage = { ...usage, ...readMinimaxUsage(frame.usage) };
+      return;
+    }
+  };
+  const onAbort = () => {
+    void reader.cancel(options.signal?.reason).catch(() => {
+    });
+  };
+  options.signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    options.signal?.throwIfAborted();
+    while (true) {
+      const { done, value } = await reader.read();
+      options.signal?.throwIfAborted();
+      if (done) {
+        buffer += decoder.decode();
+        if (buffer !== "") {
+          const tail = buffer.split("\n");
+          buffer = "";
+          for (const rawLine of tail) yield* processLine(rawLine);
+        }
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const rawLine of lines) yield* processLine(rawLine);
+    }
+  } finally {
+    options.signal?.removeEventListener("abort", onAbort);
+    await reader.cancel().catch(() => {
+    });
+    reader.releaseLock?.();
+  }
+  options.signal?.throwIfAborted();
+  if (!sawAnyChunk) {
+    throw new Error("minimax: \u6A21\u578B\u672A\u8FD4\u56DE\u4EFB\u4F55\u5185\u5BB9\u5757");
+  }
+  yield { type: "usage", usage };
+  options.signal?.throwIfAborted();
+  yield { type: "finish", reason: mapMinimaxStopReason(stopReason) };
+}
+
+
+// vendor/channel-pack/src/minimax-adapter.ts
+var MINIMAX_ADAPTIVE_ONLY_PREFIX = "MiniMax-M3.1";
+function minimaxReasoningInfo(entry) {
+  const options = entry.effortOptions;
+  const switchable = entry.thinkingMode === "switchable";
+  if ((options === void 0 || options.length === 0) && !switchable) return void 0;
+  const ids = [...options ?? []];
+  if (switchable) {
+    if (!ids.includes("on")) ids.push("on");
+    if (!ids.includes("none")) ids.push("none");
+  }
+  const efforts = ids.map((id) => {
+    if (id === "none") return { id: ReasoningEffortId10(id), name: "\u5173\u95ED\u601D\u8003" };
+    if (id === "on") return { id: ReasoningEffortId10(id), name: "\u5F00\u542F\u601D\u8003" };
+    return { id: ReasoningEffortId10(id), name: id };
+  });
+  const defaultEffort = entry.defaultEffort !== void 0 && ids.includes(entry.defaultEffort) ? ReasoningEffortId10(entry.defaultEffort) : void 0;
+  return { efforts, ...defaultEffort === void 0 ? {} : { defaultEffort } };
+}
+var MinimaxAdapter = class extends LlmAdapter9 {
+  constructor(options) {
+    super();
+    this.options = options;
+    this.product = options.product ?? MINIMAX;
+  }
+  product;
+  remoteModels;
+  /** 目录加载闸门：并发去重 + 失败/空结果冷却（见 `remote-catalog-gate.ts`）。 */
+  catalogGate = new RemoteCatalogGate();
+  providerInfo(provider) {
+    const id = typeof provider === "string" && provider.length > 0 ? provider : this.product.id;
+    return { id, name: this.product.displayName };
+  }
+  /**
+   * 取远端模型目录；**失败时不把兜底表写进缓存**。
+   *
+   * ⚠ 原实现是 `this.remoteModels = fallback; return fallback` —— 把兜底表当成
+   * 「已加载」记下，于是一次瞬时失败会让该 provider **整个进程生命周期**都只剩
+   * 兜底模型（用户看不到自己的模型，且无从触发重试，只能重启）。
+   * 改为：只缓存**真实远端目录**，兜底表每次现算（纯本地、零成本），
+   * 并用 {@link RemoteCatalogGate} 的冷却挡住「每模型重试一次」的放大。
+   */
+  async loadModels() {
+    if (this.remoteModels === void 0) await this.fetchCatalog(false);
+    return this.remoteModels ?? minimaxFallbackEntries(this.product);
+  }
+  refreshCatalog() {
+    return this.fetchCatalog(true);
+  }
+  async fetchCatalog(force) {
+    const fetchRemote = this.options.fetchRemoteModels;
+    if (fetchRemote === void 0) return false;
+    return this.catalogGate.run(async () => {
+      const fetched = await fetchRemote();
+      if (fetched.length === 0) return false;
+      this.remoteModels = fetched;
+      return true;
+    }, force);
+  }
+  /**
+   * 完整目录（**不套黑名单**），供 Channel Pack「显示列表」用。
+   *
+   * ⚠️ **必须同步返回数组，不能是 `async`**（真实缺陷，2026-09-29 修正）。
+   *
+   * 本插件 8 个既有适配器的 `listAllModels()` 全是同步返回 `readonly {...}[]`
+   * （见 `llm-adapter.ts:789`、`raccoon-adapter.ts:229` 等），
+   * `channel-pack-rpc.ts` 的接口（`:587` / `:641` 的 `ModelCatalogSource`）也是同步，
+   * 且两处消费者**都不 await**：
+   * - `:2041` `catalog = [...all]`
+   * - `:2125` `ids = all.map((model) => model.id)`
+   *
+   * 早期这里写成 `async`，返回的是 Promise —— Promise **不是** `undefined`，
+   * 故两处都会走进 `all !== undefined` 分支并抛
+   * `TypeError: all is not iterable` / `TypeError: all.map is not a function`
+   * ⇒「显示列表」与「关闭全部」两个功能同时崩。
+   *
+   * 当时未被发现，是因为 minimax 尚未接入 `src/index.ts` 的 `modelAdapters`
+   * （无调用方），一旦接线即爆发。
+   *
+   * ⚠️ 读缓存而非 `await loadModels()` 是**正确**的：RPC 路径在调用本方法**之前**
+   * 已先 `await llm.listModels(provider)`（`channel-pack-rpc.ts:2011`），
+   * 而 `listModels` 内部会 `await this.loadModels()` 落缓存。
+   * 与 `raccoon-adapter.ts:229-232` 逐字同构。
+   */
+  listAllModels() {
+    const source = this.remoteModels ?? minimaxFallbackEntries(this.product);
+    return source.map((model) => ({ id: model.id, name: model.name }));
+  }
+  inputModalitiesFor(entry) {
+    return entry?.supportsImage === true ? ["text", "image"] : ["text"];
+  }
+  async listModels(_provider) {
+    if (!await providerCatalogVisible(this.options.accountPool, this.product.id)) return [];
+    const all = await this.loadModels();
+    const disabled = this.options.accountPool?.disabledModelsFor(this.product.id);
+    const listed = disabled === void 0 || disabled.size === 0 ? all : all.filter((model) => !disabled.has(model.id));
+    return listed.map((model) => ({
+      provider: this.product.id,
+      id: model.id,
+      name: model.name,
+      inputModalities: this.inputModalitiesFor(model)
+    }));
+  }
+  async resolveModel(provider, model, _signal) {
+    const all = await this.loadModels();
+    const entry = all.find((item) => item.id === model);
+    const resolved = {
+      provider,
+      id: model,
+      name: entry?.name ?? model,
+      inputModalities: this.inputModalitiesFor(entry)
+    };
+    if (entry !== void 0 && entry.contextWindow > 0) {
+      resolved.context = { contextWindow: entry.contextWindow };
+    }
+    const maxTokens = entry?.maxTokens;
+    if (maxTokens !== void 0 && Number.isSafeInteger(maxTokens) && maxTokens > 0) {
+      resolved.defaultMaxTokens = maxTokens;
+    }
+    if (entry !== void 0) {
+      const reasoning = minimaxReasoningInfo(entry);
+      if (reasoning !== void 0) resolved.reasoning = reasoning;
+    }
+    return resolved;
+  }
+  /** 兼容 0.1.1-rc.2 的 `prepareCall` shim（与其余适配器同款）。 */
+  async prepareCall(provider, model, signal) {
+    return {
+      model: await this.resolveModel(provider, model, signal),
+      stream: (options) => this.stream(options)
+    };
+  }
+  /**
+   * 走 **Anthropic Messages** 协议发一次流式请求。
+   *
+   * ⚠️ 凭据过期先静默续期一次（与其余九个适配器同款）。
+   *
+   * ⚠️ **错误必须抛错**，不静默返回空流（Qoder 早期同型缺陷）。
+   */
+  async *stream(options) {
+    let credential = await this.options.resolveCredential(options.model);
+    if (credential === void 0 || isMinimaxExpired(credential)) {
+      await this.options.refresh(this.options.currentAccountId?.());
+      credential = await this.options.resolveCredential(options.model);
+    }
+    if (credential === void 0 || credential.access_token === "") {
+      throw new LlmError20("minimax: no usable credential; log in first", "MISSING_CREDENTIAL");
+    }
+    const entry = (await this.loadModels()).find((item) => item.id === options.model);
+    const imageRefs = /* @__PURE__ */ new Map();
+    for (const message of options.messages) {
+      if (Array.isArray(message.content)) collectImages2(message.content, imageRefs);
+    }
+    let images;
+    if (imageRefs.size > 0) {
+      if (entry?.supportsImage !== true) {
+        throw new LlmError20(
+          `minimax: \u6A21\u578B "${options.model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`,
+          "UNSUPPORTED_CONTENT"
+        );
+      }
+      if (this.options.readImage === void 0) {
+        throw new LlmError20(
+          "minimax: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1\uFF08readImage \u672A\u63D0\u4F9B\uFF09",
+          "UNSUPPORTED_CONTENT"
+        );
+      }
+      images = /* @__PURE__ */ new Map();
+      const readImage = this.options.readImage;
+      for (const [id, ref] of imageRefs) {
+        const inline = await readImage(ref);
+        if (inline === void 0) continue;
+        images.set(id, {
+          mediaType: inline.mediaType,
+          data: Buffer.from(inline.data).toString("base64")
+        });
+      }
+    }
+    const requiresAdaptiveThinking = options.model.startsWith(MINIMAX_ADAPTIVE_ONLY_PREFIX);
+    const requested = options.reasoningEffort === void 0 ? void 0 : String(options.reasoningEffort);
+    const declared = entry === void 0 ? void 0 : minimaxReasoningInfo(entry);
+    const effort = requested !== void 0 && declared?.efforts.some((e) => String(e.id) === requested) === true ? requested : void 0;
+    const payload = buildMinimaxMessagesPayload({
+      model: options.model,
+      messages: options.messages,
+      system: options.system,
+      tools: options.tools,
+      temperature: options.temperature,
+      maxTokens: options.maxTokens,
+      stop: options.stop,
+      effort,
+      requiresAdaptiveThinking,
+      ...images === void 0 ? {} : { images }
+    });
+    const triedAccounts = /* @__PURE__ */ new Set();
+    let activeAccountId = this.options.currentAccountId?.();
+    if (this.options.accountPool && typeof this.options.accountPool.findAccountIdByCredential === "function") {
+      activeAccountId = await this.options.accountPool.findAccountIdByCredential(this.product.id, credential.access_token) || activeAccountId;
+    }
+    if (typeof activeAccountId === "string" && activeAccountId.length > 0) triedAccounts.add(activeAccountId);
+    const refreshedAccounts = /* @__PURE__ */ new Set();
+    for (; ; ) {
+      options.signal?.throwIfAborted();
+      const response = await dispatchAttempt(() => (this.options.fetchImpl ?? fetch)(`${this.product.apiHost}${MINIMAX_INFER_PATH}`, {
+        method: "POST",
+        headers: minimaxInferHeaders(credential),
+        body: JSON.stringify(payload),
+        signal: options.signal
+      })).then(checkQueuedResponse);
+      if (options.signal?.aborted) {
+        await response.body?.cancel(options.signal.reason).catch(() => {
+        });
+        options.signal.throwIfAborted();
+      }
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        options.signal?.throwIfAborted();
+        const refreshKey = activeAccountId || "default";
+        if (response.status === 401 && !refreshedAccounts.has(refreshKey)) {
+          refreshedAccounts.add(refreshKey);
+          const previousToken = credential.access_token;
+          await this.options.refresh(activeAccountId, "auth");
+          const refreshed = activeAccountId && this.options.accountPool ? await this.options.accountPool.resolveCredentialForAccount(activeAccountId) : await this.options.resolveCredential(options.model);
+          if (refreshed?.access_token && refreshed.access_token !== previousToken) {
+            credential = refreshed;
+            continue;
+          }
+        }
+        if (this.product.id === "minimaxintl" && response.status === 402) {
+          const switched = await this.switchAccountOnQuota(options, triedAccounts, activeAccountId);
+          if (switched !== void 0) {
+            credential = switched.credential;
+            activeAccountId = switched.accountId;
+            continue;
+          }
+        }
+        if (response.status === 429) {
+          const cooldown = cooldownMs(this.product.id, "rate_limit", retryAfterMsFromResponse(response.headers));
+          const switched = await this.switchAccountOnRateLimit(options, triedAccounts, activeAccountId, cooldown);
+          if (switched !== void 0) {
+            credential = switched.credential;
+            activeAccountId = switched.accountId;
+            continue;
+          }
+          throw new LlmError20(
+            `minimax: HTTP ${response.status}${text === "" ? "" : ` \u2014 ${text.slice(0, 500)}`}${triedAccounts.size > 1 ? `\uFF08\u5DF2\u5C1D\u8BD5 ${triedAccounts.size} \u4E2A\u8D26\u53F7\uFF09` : ""}`,
+            "RATE_LIMIT",
+            { status: response.status, providerRetryAfterMs: cooldown }
+          );
+        }
+        const code = response.status === 402 ? "QUOTA_EXCEEDED" : httpErrorCode2(response.status);
+        throw new LlmError20(
+          `minimax: HTTP ${response.status}${text === "" ? "" : ` \u2014 ${text.slice(0, 500)}`}${triedAccounts.size > 1 ? `\uFF08\u5DF2\u5C1D\u8BD5 ${triedAccounts.size} \u4E2A\u8D26\u53F7\uFF09` : ""}`,
+          code,
+          { status: response.status }
+        );
+      }
+      if (response.body === null) {
+        throw new LlmError20("minimax: \u54CD\u5E94\u7F3A\u5C11 body", "EMPTY_RESPONSE");
+      }
+      yield* consumeMinimaxSse({ body: response.body, signal: options.signal });
+      return;
+    }
+  }
+  /**
+   * 402（余额不足）时：**标记当前账号该模型受限到 UTC+8 当日 24:00，然后切下一个账号**。
+   *
+   * 与 Qoder 的 `switchAccountOnQuota` 同口径：
+   * - 只标记「账号 + 模型」：面板的「重置」按模型清除，账号在别的模型上仍可试；
+   * - 用调用方传入的 `activeAccountId`（本次**实际使用**的账号），不用
+   *   `this.options.currentAccountId()` —— 切到下一个账号后回调不会跟着变，
+   *   否则会反复标记第一个账号、在 A/B 之间空转；
+   * - 必须传 `tried`，否则池会再次选中刚失败的账号；
+   * - 无可切换账号时返回 `undefined`，由调用方抛原始 402 错误。
+   */
+  async switchAccountOnQuota(options, tried, activeAccountId) {
+    const pool = this.options.accountPool;
+    if (pool === void 0) return void 0;
+    if (activeAccountId !== void 0 && activeAccountId.length > 0) {
+      await pool.updateModelRateLimit(activeAccountId, options.model, nextUtc8DayStartMs());
+      tried.add(activeAccountId);
+    }
+    const next = await pool.getAvailableAccount(this.product.id, options.model, tried);
+    if (next === null || tried.has(next.entry.id)) return void 0;
+    tried.add(next.entry.id);
+    return { credential: next.credential, accountId: next.entry.id };
+  }
+  /**
+   * 429（短时限流）时：**标记当前账号该模型冷却到 `now + cooldown`，然后切下一个账号**。
+   *
+   * 与 `switchAccountOnQuota` 同口径（402 是当日额度，429 是短时限流，冷却语义分开）：
+   * - 只标记「账号 + 模型」；`cooldown` 已由 `cooldownMs` 按 Retry-After 或默认 60s 计算并封顶；
+   * - 用本次实际使用的 `activeAccountId` 标记，并传入 `tried`，避免在 A/B 间空转；
+   * - 无可切换账号时返回 `undefined`，由调用方抛出带 `providerRetryAfterMs` 的 RATE_LIMIT。
+   */
+  async switchAccountOnRateLimit(options, tried, activeAccountId, cooldown) {
+    const pool = this.options.accountPool;
+    if (pool === void 0) return void 0;
+    if (activeAccountId !== void 0 && activeAccountId.length > 0) {
+      await pool.updateModelRateLimit(activeAccountId, options.model, Date.now() + cooldown);
+      tried.add(activeAccountId);
+    }
+    const next = await pool.getAvailableAccount(this.product.id, options.model, tried);
+    if (next === null || tried.has(next.entry.id)) return void 0;
+    tried.add(next.entry.id);
+    return { credential: next.credential, accountId: next.entry.id };
+  }
+};
+function registerMinimaxLlm(ctx, options) {
+  const product = options.product ?? MINIMAX;
+  const adapter = withQueueAccountRotation(product.id, options, (scoped) => new MinimaxAdapter(scoped));
+  registerAdapterIdempotent(ctx.llm, [product.id], adapter, void 0, void 0, ctx);
+  return adapter;
+}
+
+
+// vendor/channel-pack/src/minimax-auth.ts
+
+
+// vendor/channel-pack/src/minimax-oauth.ts
+import { createHash as createHash14, randomBytes as randomBytes14 } from "node:crypto";
+var MinimaxLoginCancelledError = class extends Error {
+  constructor(message = "\u7528\u6237\u53D6\u6D88\u4E86 MiniMax \u6388\u6743") {
+    super(message);
+    this.name = "MinimaxLoginCancelledError";
+  }
+};
+var MinimaxLoginExpiredError = class extends Error {
+  constructor(message = "MiniMax \u8BBE\u5907\u7801\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55") {
+    super(message);
+    this.name = "MinimaxLoginExpiredError";
+  }
+};
+var DEFAULT_DEVICE_LIFETIME_SEC = 10 * 60;
+function nonEmptyString3(value) {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : void 0;
+}
+function positiveNumber2(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : void 0;
+}
+function buildMinimaxDeviceCodeBody(codeChallenge, product = MINIMAX) {
+  return new URLSearchParams({
+    client_id: product.clientId,
+    scope: product.scope,
+    audience: product.audience,
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256"
+  });
+}
+function buildMinimaxPollBody(auth, product = MINIMAX) {
+  return new URLSearchParams({
+    grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    ...auth.pollByUserCode ? { user_code: auth.userCode } : { device_code: auth.deviceCode },
+    client_id: product.clientId,
+    code_verifier: auth.codeVerifier
+  });
+}
+function buildMinimaxRefreshBody(refreshToken, product = MINIMAX) {
+  return new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+    client_id: product.clientId,
+    scope: product.scope,
+    audience: product.audience
+  });
+}
+function parseMinimaxDeviceAuthorization(payload) {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return void 0;
+  const record = payload;
+  const deviceCode = nonEmptyString3(record.device_code);
+  const userCode = nonEmptyString3(record.user_code);
+  const verificationUri = nonEmptyString3(record.verification_uri) ?? nonEmptyString3(record.verification_url);
+  const expiredIn = positiveNumber2(record.expired_in);
+  const byUserCode = deviceCode === void 0 && userCode !== void 0 && expiredIn !== void 0;
+  const alternativeExpiry = expiredIn === void 0 ? void 0 : expiredIn < 1e12 ? expiredIn : Math.ceil((expiredIn - Date.now()) / 1e3);
+  const expiresInSec = record.expires_in === void 0 && record.expired_in === void 0 ? DEFAULT_DEVICE_LIFETIME_SEC : positiveNumber2(record.expires_in) ?? positiveNumber2(alternativeExpiry);
+  if (!deviceCode && !byUserCode || userCode === void 0 || verificationUri === void 0 || expiresInSec === void 0) {
+    return void 0;
+  }
+  const interval = positiveNumber2(record.interval);
+  const intervalSec = byUserCode && interval !== void 0 ? interval / 1e3 : interval ?? 5;
+  return {
+    deviceCode: deviceCode ?? userCode,
+    ...byUserCode ? { pollByUserCode: true } : {},
+    codeVerifier: "",
+    userCode,
+    verificationUri,
+    verificationUriComplete: nonEmptyString3(record.verification_uri_complete) ?? verificationUri,
+    expiresInSec,
+    intervalSec
+  };
+}
+function parseMinimaxTokenGrant(payload, previousRefreshToken, product = MINIMAX) {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u4E0D\u662F\u5BF9\u8C61");
+  }
+  const record = payload;
+  const accessToken = nonEmptyString3(record.access_token);
+  const refreshToken = nonEmptyString3(record.refresh_token) ?? previousRefreshToken;
+  const tokenType = nonEmptyString3(record.token_type);
+  const expiresInSec = positiveNumber2(record.expires_in);
+  if (accessToken === void 0) throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u7F3A\u5C11 access_token");
+  if (tokenType !== void 0 && tokenType.toLowerCase() !== "bearer") {
+    throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u7684 token_type \u4E0D\u662F Bearer");
+  }
+  if (expiresInSec === void 0) throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u7F3A\u5C11 expires_in");
+  const rawScope = record.scope;
+  const scope = typeof rawScope === "string" ? rawScope : "";
+  if (scope !== "" && !scope.split(/\s+/u).filter(Boolean).includes(product.scope)) {
+    throw new Error(`MiniMax \u4EE4\u724C\u54CD\u5E94\u7684 scope \u4E0D\u542B ${product.scope}`);
+  }
+  const expiresAt = Date.now() + expiresInSec * 1e3;
+  const fromJwt = decodeJwtExpMs2(accessToken);
+  const accountId = decodeJwtSub(accessToken);
+  return {
+    access_token: accessToken,
+    ...refreshToken === void 0 ? {} : { refresh_token: refreshToken },
+    token_type: "Bearer",
+    // JWT 声称更长时不能覆盖上游 expires_in；较短的 JWT 到期时间仍应尊重。
+    expires_at: String(fromJwt === void 0 ? expiresAt : Math.min(fromJwt, expiresAt)),
+    scope,
+    ...accountId === void 0 ? {} : { account_id: accountId }
+  };
+}
+function createMinimaxPkce() {
+  const codeVerifier = randomBytes14(32).toString("base64url");
+  const codeChallenge = createHash14("sha256").update(codeVerifier, "ascii").digest("base64url");
+  return { codeVerifier, codeChallenge };
+}
+async function startMinimaxDeviceAuthorization(fetcher = fetch, product = MINIMAX) {
+  const pkce = createMinimaxPkce();
+  const response = await fetcher(`${product.accountHost}${MINIMAX_DEVICE_CODE_PATH}`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: buildMinimaxDeviceCodeBody(pkce.codeChallenge, product),
+    signal: AbortSignal.timeout(MINIMAX_OAUTH_TIMEOUT_MS)
+  });
+  if (!response.ok) {
+    discardResponseBody(response);
+    throw new Error(`MiniMax \u8BBE\u5907\u7801\u7533\u8BF7\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+  }
+  const parsed = parseMinimaxDeviceAuthorization(await response.json().catch(() => void 0));
+  if (parsed === void 0) throw new Error("MiniMax \u8BBE\u5907\u7801\u54CD\u5E94\u65E0\u6CD5\u89E3\u6790");
+  return { ...parsed, codeVerifier: pkce.codeVerifier };
+}
+async function pollMinimaxDeviceToken(auth, options = {}) {
+  const fetcher = options.fetcher ?? fetch;
+  const sleep5 = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const now = options.now ?? Date.now;
+  const product = options.product ?? MINIMAX;
+  const deadline = now() + auth.expiresInSec * 1e3;
+  let intervalMs = auth.intervalSec * 1e3;
+  let failures = 0;
+  const pause2 = async (delay) => {
+    const ms = Math.max(0, Math.min(delay, deadline - now()));
+    const signal = options.signal;
+    signal?.throwIfAborted();
+    if (options.sleep === void 0) {
+      await new Promise((resolve2, reject) => {
+        const finish = () => {
+          signal?.removeEventListener("abort", abort);
+          resolve2();
+        };
+        const abort = () => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", abort);
+          reject(signal?.reason);
+        };
+        const timer = setTimeout(finish, ms);
+        if (signal?.aborted) abort();
+        else signal?.addEventListener("abort", abort, { once: true });
+      });
+      return;
+    }
+    const sleeping = sleep5(ms);
+    if (!signal) {
+      await sleeping;
+      return;
+    }
+    await new Promise((resolve2, reject) => {
+      const abort = () => {
+        signal.removeEventListener("abort", abort);
+        reject(signal.reason);
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      sleeping.then(() => {
+        signal.removeEventListener("abort", abort);
+        resolve2();
+      }, (error) => {
+        signal.removeEventListener("abort", abort);
+        reject(error);
+      });
+      if (signal.aborted) abort();
+    });
+  };
+  const retryPause = async () => {
+    await pause2(Math.max(intervalMs, Math.min(3e4, Math.max(intervalMs, 1e3) * 2 ** failures)));
+  };
+  while (now() < deadline) {
+    options.signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(Math.max(1, Math.min(MINIMAX_OAUTH_TIMEOUT_MS, deadline - now())));
+    let response;
+    let body;
+    try {
+      response = await fetcher(`${product.accountHost}${MINIMAX_TOKEN_PATH}`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: buildMinimaxPollBody(auth, product),
+        signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+      });
+      body = await response.json();
+    } catch (error2) {
+      options.signal?.throwIfAborted();
+      if (now() >= deadline) throw new MinimaxLoginExpiredError();
+      const candidate = error2;
+      const code = candidate?.code ?? candidate?.cause?.code;
+      const transient = error2 instanceof TypeError || candidate?.name === "TimeoutError" || candidate?.name === "ChannelNetworkError" && (code === "TRANSPORT" || code === "TIMEOUT") || ["ECONNRESET", "ETIMEDOUT", "EPIPE", "ECONNREFUSED", "EAI_AGAIN"].includes(String(code));
+      const status2 = response?.status;
+      const retryable = status2 === 400 || status2 === 408 || status2 === 429 || status2 !== void 0 && status2 >= 500;
+      if (!retryable && response && !response.ok) throw new Error(`MiniMax \u6388\u6743\u5931\u8D25\uFF08HTTP ${status2}\uFF09`);
+      if (!transient && !(retryable && error2 instanceof SyntaxError)) throw error2;
+      if (++failures > 3) {
+        if (status2 !== void 0) throw new Error(`MiniMax \u6388\u6743\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u7528\uFF08HTTP ${status2}\uFF09`);
+        throw error2;
+      }
+      await retryPause();
+      continue;
+    }
+    options.signal?.throwIfAborted();
+    if (now() >= deadline) throw new MinimaxLoginExpiredError();
+    const record = typeof body === "object" && body !== null && !Array.isArray(body) ? body : {};
+    const status = nonEmptyString3(record.status);
+    const error = nonEmptyString3(record.error);
+    if (error === "access_denied" || error === "denied" || status === "denied" || status === "access_denied") {
+      throw new MinimaxLoginCancelledError();
+    }
+    if (error === "expired_token" || error === "expired" || status === "expired" || status === "expired_token") {
+      throw new MinimaxLoginExpiredError();
+    }
+    if (error === "authorization_pending" || error === "slow_down" || !error && response.ok && (status === "pending" || status === "slow_down")) {
+      failures = 0;
+      if ((error ?? status) === "slow_down") intervalMs += 5e3;
+      await pause2(intervalMs);
+      continue;
+    }
+    const refused = error === "invalid_grant" || error === "invalid_client" || error === "unauthorized_client";
+    if (!refused && (response.status === 408 || response.status === 429 || response.status >= 500)) {
+      if (++failures > 3) throw new Error(`MiniMax \u6388\u6743\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u7528\uFF08HTTP ${response.status}\uFF09`);
+      await retryPause();
+      continue;
+    }
+    if (error || !response.ok) throw new Error(`MiniMax \u6388\u6743\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+    return parseMinimaxTokenGrant(body, void 0, product);
+  }
+  throw new MinimaxLoginExpiredError();
+}
+var MinimaxRefreshResponseError = class extends Error {
+  constructor(status, terminal) {
+    super(`MiniMax \u7EED\u671F\u5931\u8D25\uFF08HTTP ${status}\uFF09`);
+    this.terminal = terminal;
+  }
+};
+async function refreshMinimaxCredential(refreshToken, fetcher = fetch, product = MINIMAX) {
+  const response = await fetcher(`${product.accountHost}${MINIMAX_TOKEN_PATH}`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: buildMinimaxRefreshBody(refreshToken, product),
+    signal: AbortSignal.timeout(MINIMAX_OAUTH_TIMEOUT_MS)
+  });
+  const body = await response.json().catch(() => void 0);
+  const reason = typeof body === "object" && body !== null ? nonEmptyString3(body.error) : void 0;
+  if (!response.ok || reason) {
+    const terminal = (response.ok || [400, 401, 403].includes(response.status)) && /^(?:invalid_grant|invalid_refresh_token|(?:refresh_token_|token_)?(?:expired|revoked)|expired_token)$/i.test(reason ?? "");
+    throw new MinimaxRefreshResponseError(response.status, terminal);
+  }
+  return parseMinimaxTokenGrant(body, refreshToken, product);
+}
+
+
+// vendor/channel-pack/src/minimax-auth.ts
+var MINIMAX_EXPIRY_ACCESSORS = {
+  expiresAtOf: (credential) => minimaxCredentialExpiresAtMs(credential),
+  refreshableOf: (credential) => isMinimaxRefreshable(credential),
+  identityOf: (credential) => credential.access_token
+};
+var MinimaxRefreshTokenExpiredError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "RefreshTokenExpiredError";
+  }
+};
+function parseMinimaxCredential(value) {
+  try {
+    const parsed = JSON.parse(value);
+    return typeof parsed === "object" && parsed !== null && typeof parsed.access_token === "string" && parsed.access_token.length > 0 ? parsed : void 0;
+  } catch {
+    return void 0;
+  }
+}
+var MinimaxAuth = class extends Service8 {
+  constructor(ctx, options = {}) {
+    const product = options.product ?? MINIMAX;
+    super(ctx, options.serviceName ?? `our-free-model:${product.id}Auth`);
+    this.options = options;
+    this.product = product;
+    this.credentialRefName = product.defaultCredentialRef;
+  }
+  /** 本实例所属的产品配置。 */
+  product;
+  /** 本实例默认读写的凭据 ref 名称。 */
+  credentialRefName;
+  lastRefreshError;
+  // 读取、续期、凭据保存及账号池回写共享同一把 ref 锁。
+  // generation 让已排队的调用复用刚提交的结果，即使新令牌仍在 1h 提前续期窗口内。
+  // A rotated refresh token may already be spent when persistence fails. Keep the
+  // new grant in memory and retry its save before sending the old token again.
+  // Adapted from magpie-community/plugins packages/minimax/index.mjs (MIT, ../NOTICE.md).
+  refreshStates = /* @__PURE__ */ new Map();
+  refreshStateFor(refName) {
+    let state = this.refreshStates.get(refName);
+    if (state === void 0) {
+      state = { queue: new SerialQueue(), generation: 0 };
+      this.refreshStates.set(refName, state);
+    }
+    return state;
+  }
+  get fetchImpl() {
+    return this.options.fetchImpl ?? fetch;
+  }
+  /** 申请设备码（供 RPC 提前拿到 loginUrl）。 */
+  async fetchDeviceAuthorization() {
+    return startMinimaxDeviceAuthorization(this.fetchImpl, this.product);
+  }
+  /**
+   * 两步式登录：**立即**返回 `loginUrl`，后台轮询。
+   *
+   * ⚠️ 不能在这里阻塞等授权完成 —— 前端 `window.open` 只在
+   * transient activation 窗口内有效（见 AGENTS.md「两步式登录」）。
+   */
+  async startLogin() {
+    const auth = await this.fetchDeviceAuthorization();
+    let aborted = false;
+    const controller = new AbortController();
+    const result = pollMinimaxDeviceToken(auth, {
+      fetcher: this.fetchImpl,
+      ...this.options.sleep === void 0 ? {} : { sleep: this.options.sleep },
+      signal: controller.signal,
+      product: this.product
+    });
+    result.catch(() => {
+    });
+    return {
+      loginUrl: auth.verificationUriComplete,
+      result,
+      close: () => {
+        aborted = true;
+        controller.abort();
+      }
+    };
+  }
+  /**
+   * 落盘凭据（登录成功后调用）。
+   *
+   * ⚠️ 返回 `accountId` 供调用方构造展示名。
+   */
+  async persistLogin(credential, options) {
+    const payload = {
+      ...credential,
+      ...options.nickname === void 0 ? {} : { nickname: options.nickname }
+    };
+    const state = this.refreshStateFor(options.refName);
+    await state.queue.run(async () => {
+      await this.saveCredential(options.refName, payload);
+      state.unsaved = void 0;
+      state.generation++;
+      this.lastRefreshError = void 0;
+    });
+    return { ...credential.account_id === void 0 ? {} : { accountId: credential.account_id } };
+  }
+  /** 解析默认单凭据。 */
+  async resolveDefaultCredential() {
+    const resolved = await this.ctx.credentials.resolve(credentialRef12(this.credentialRefName));
+    if (!resolved) return void 0;
+    return parseMinimaxCredential(resolved.value);
+  }
+  /** 续期默认单凭据；独立调用仍强制续期，已排队的调用复用新结果。 */
+  async refresh() {
+    try {
+      await this.refreshStoredCredential(this.credentialRefName, {
+        force: true,
+        missingIsTerminal: true
+      });
+      this.lastRefreshError = void 0;
+    } catch (error) {
+      this.lastRefreshError = error instanceof Error ? error.message : String(error);
+      throw error;
+    }
+  }
+  /**
+   * 续期指定 ref（RPC / 聊天重试），只读写该 ref。
+   * 与批量续期、默认凭据续期及登录保存共享整段操作锁。
+   */
+  async refreshAccountCredential(refName, pool, accountId, reason) {
+    await this.refreshStoredCredential(refName, { pool, accountId, force: pool === void 0 || reason === "auth" });
+  }
+  /** 批量续期：只按 refreshable 过滤，不看 enabled。 */
+  async refreshAll(pool) {
+    const generations = new Map(
+      [...this.refreshStates].map(([refName, state]) => [refName, state.generation])
+    );
+    const accounts = await pool.listAccounts(this.product.id);
+    for (const entry of accounts) {
+      if (!entry.refreshable) continue;
+      await this.refreshStoredCredential(entry.credentialRef, {
+        pool,
+        accountId: entry.id,
+        batch: true,
+        generation: generations.get(entry.credentialRef) ?? 0
+      });
+    }
+  }
+  async resolveStored(refName) {
+    try {
+      return await this.ctx.credentials.resolve(credentialRef12(refName));
+    } catch {
+      throw new Error("MiniMax \u51ED\u636E\u8BFB\u53D6\u5931\u8D25");
+    }
+  }
+  async saveCredential(refName, credential, expected) {
+    try {
+      await withCredentialWriteLock(this.ctx.credentials, refName, async () => {
+        const ref = credentialRef12(refName);
+        if (expected !== void 0) {
+          const current = await this.ctx.credentials.resolve(ref);
+          if (!current || JSON.stringify(parseMinimaxCredential(current.value)) !== expected) {
+            throw new Error("\u7EED\u671F\u671F\u95F4\u51ED\u636E\u5DF2\u79FB\u9664\u6216\u53D8\u66F4");
+          }
+        }
+        await this.ctx.credentials.set(ref, JSON.stringify(credential));
+      });
+    } catch {
+      throw new Error("MiniMax \u51ED\u636E\u4FDD\u5B58\u5931\u8D25");
+    }
+  }
+  /** 复用依据是实际未过期；提前 1h 续期的窗口不等于凭据已经失效。 */
+  canReuseCredential(credential) {
+    if (credential === void 0 || !isMinimaxRefreshable(credential)) return false;
+    const expiresAt = minimaxCredentialExpiresAtMs(credential);
+    return expiresAt !== void 0 && Number.isFinite(expiresAt) && expiresAt > Date.now();
+  }
+  async refreshStoredCredential(refName, options = {}) {
+    const state = this.refreshStateFor(refName);
+    const generation = options.generation ?? state.generation;
+    await state.queue.run(async () => {
+      try {
+        const current = options.accountId ? options.pool?.findAccount(options.accountId) : void 0;
+        if (options.batch && (!current?.refreshable || current.credentialRef !== refName)) return;
+        const resolved = await this.resolveStored(refName);
+        let credential = resolved === void 0 ? void 0 : parseMinimaxCredential(resolved.value);
+        let recovered = false;
+        if (state.unsaved !== void 0) {
+          if (credential !== void 0 && JSON.stringify(credential) === state.unsaved.previous) {
+            await this.saveCredential(refName, state.unsaved.credential, state.unsaved.previous);
+            credential = state.unsaved.credential;
+            state.unsaved = void 0;
+            state.generation++;
+            recovered = this.canReuseCredential(credential);
+          } else {
+            state.unsaved = void 0;
+          }
+        }
+        if (credential === void 0) {
+          if (options.batch) {
+            await options.pool?.updateAccount(options.accountId ?? "", { refreshable: false });
+            return;
+          }
+          if (options.missingIsTerminal) {
+            throw new MinimaxRefreshTokenExpiredError("\u51ED\u636E\u672A\u914D\u7F6E\uFF0C\u8BF7\u5148\u767B\u5F55");
+          }
+          throw new Error(resolved === void 0 ? "\u51ED\u636E\u672A\u914D\u7F6E" : "\u51ED\u636E\u89E3\u6790\u5931\u8D25");
+        }
+        if (!isMinimaxRefreshable(credential)) {
+          throw new MinimaxRefreshTokenExpiredError("\u51ED\u636E\u7F3A\u5C11 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
+        }
+        const reuse = recovered || state.generation !== generation && this.canReuseCredential(credential);
+        const next = reuse || !options.force && !shouldRefreshNow(minimaxCredentialExpiresAtMs(credential)) ? credential : await this.refreshAndPersist(refName, credential);
+        await syncAccountExpiry({
+          pool: options.pool,
+          provider: this.product.id,
+          tag: `[${this.product.id}]`,
+          accountId: options.accountId,
+          credential: next,
+          accessors: MINIMAX_EXPIRY_ACCESSORS,
+          current,
+          warn: () => this.ctx.logger?.warn?.("[minimax] \u51ED\u636E\u5DF2\u786E\u8BA4\uFF0C\u56DE\u5199\u8D26\u53F7\u6C60\u6709\u6548\u671F\u5931\u8D25")
+        });
+        if (next !== credential) state.generation++;
+        if (next !== credential && !options.batch && options.pool !== void 0) {
+          this.ctx.logger?.info?.(`[${this.product.id}] \u8D26\u53F7 ${options.accountId ?? ""} \u5DF2\u7EED\u671F`);
+        }
+      } catch (error) {
+        if (error instanceof MinimaxRefreshTokenExpiredError && options.pool && options.accountId) {
+          try {
+            await options.pool.updateAccount(options.accountId, { refreshable: false });
+            this.ctx.logger?.warn?.(`[minimax] \u8D26\u53F7 ${options.accountId} \u5DF2\u6807\u8BB0\u4E3A\u4E0D\u53EF\u7EED\u671F\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55`);
+          } catch {
+            this.ctx.logger?.warn?.(`[minimax] \u8D26\u53F7 ${options.accountId} \u4E0D\u53EF\u7EED\u671F\uFF0C\u72B6\u6001\u4FDD\u5B58\u5931\u8D25`);
+          }
+        } else if (options.batch) {
+          this.ctx.logger?.warn?.(`[minimax] \u8D26\u53F7 ${options.accountId} \u7EED\u671F\u5931\u8D25\uFF0C\u7A0D\u540E\u91CD\u8BD5`);
+        }
+        if (!options.batch) throw error;
+      }
+    });
+  }
+  /**
+   * 仅在持有 ref 锁时调用。网络返回后复读存储，避免覆盖外部已替换的凭据。
+   * 新凭据实际未过期就复用；已过期则最多重试一次，持续变更不写旧结果。
+   */
+  async refreshAndPersist(refName, credential) {
+    let attempted = credential;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let result;
+      try {
+        result = { credential: await this.refreshCredentialFor(attempted) };
+      } catch (error) {
+        result = { error };
+      }
+      const state = this.refreshStateFor(refName);
+      if ("credential" in result) state.unsaved = { previous: JSON.stringify(attempted), credential: result.credential };
+      const resolved = await this.resolveStored(refName);
+      const latest = resolved === void 0 ? void 0 : parseMinimaxCredential(resolved.value);
+      if (JSON.stringify(latest) !== JSON.stringify(attempted)) {
+        state.unsaved = void 0;
+        if (latest !== void 0 && this.canReuseCredential(latest)) return latest;
+        if (latest === void 0 || !isMinimaxRefreshable(latest)) {
+          throw new Error("\u7EED\u671F\u671F\u95F4\u51ED\u636E\u5DF2\u79FB\u9664\u6216\u53D8\u66F4\uFF0C\u672A\u8986\u76D6\u5F53\u524D\u51ED\u636E");
+        }
+        if (attempt === 0) {
+          attempted = latest;
+          continue;
+        }
+        throw new Error("\u7EED\u671F\u671F\u95F4\u51ED\u636E\u6301\u7EED\u53D8\u66F4\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+      }
+      if ("error" in result) throw result.error;
+      await this.saveCredential(refName, result.credential, JSON.stringify(attempted));
+      state.unsaved = void 0;
+      return result.credential;
+    }
+    throw new Error("\u7EED\u671F\u671F\u95F4\u51ED\u636E\u6301\u7EED\u53D8\u66F4\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+  }
+  /** 续期给定凭据的纯网络接口；存储协调由持有 ref 锁的调用方负责。 */
+  async refreshCredentialFor(credential) {
+    if (!isMinimaxRefreshable(credential)) {
+      throw new MinimaxRefreshTokenExpiredError("\u51ED\u636E\u7F3A\u5C11 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
+    }
+    try {
+      return await refreshMinimaxCredential(
+        credential.refresh_token,
+        this.fetchImpl,
+        this.product
+      );
+    } catch (error) {
+      if (error instanceof MinimaxRefreshResponseError) {
+        if (error.terminal) throw new MinimaxRefreshTokenExpiredError("refresh_token \u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
+        throw error;
+      }
+      throw new Error("MiniMax \u7EED\u671F\u8BF7\u6C42\u6216\u54CD\u5E94\u5F02\u5E38\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
+    }
+  }
+  /**
+   * 拉取远端模型目录（给定凭据）。
+   *
+   * ⚠️ **测试专用入口**（无需账号池）：`fetchModels` 是它的薄包装。
+   */
+  async fetchModelsWith(credential) {
+    const raw = await this.fetchRawModels(credential);
+    return raw ?? this.product.fallbackModels.map(fallbackToEntry);
+  }
+  /**
+   * 拉取**裸**远端目录：拿到就是拿到，拿不到一律 `undefined`（**不**回退兜底表）。
+   *
+   * 这是全插件唯一一处真正解析远端模型目录的地方；两个公开入口的差别只在
+   * 「拿不到时回吐什么」：
+   * - {@link fetchModelsWith} / {@link fetchModels} ⇒ **展示侧**语义，回退兜底表；
+   * - {@link fetchRemoteModelsOnly} ⇒ **接线侧**语义，回 `[]`。
+   *
+   * ⚠ 把这个区分做在**这里**（而不是让接线自己去比对结果与兜底表）是刻意的：
+   * 兜底表内容可以被改写，若远端下发的恰好与兜底表相同，「比较内容」的判据会把
+   * 一次成功的拉取误判为失败。只有「解析函数返回了几个条目」这个**内部事实**
+   * 能可靠区分两者。
+   */
+  async fetchRawModels(credential) {
+    try {
+      const url = new URL(`${this.product.apiHost}${MINIMAX_MODELS_PATH}`);
+      url.searchParams.set("region", this.product.region);
+      url.searchParams.set("buildEnv", this.product.buildEnv);
+      let response = await this.fetchImpl(url.toString(), {
+        headers: minimaxHeaders(credential),
+        signal: AbortSignal.timeout(MINIMAX_REQUEST_TIMEOUT_MS)
+      });
+      if (response.status === 401 || response.status === 403) {
+        discardResponseBody(response);
+        response = await this.fetchImpl(url.toString(), {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(MINIMAX_REQUEST_TIMEOUT_MS)
+        });
+      }
+      if (!response.ok) {
+        discardResponseBody(response);
+        return void 0;
+      }
+      const body = await response.json().catch(() => void 0);
+      const entries = parseMinimaxModelsPayload(body);
+      if (entries.length === 0) {
+        this.ctx.logger?.warn?.(
+          `[${this.product.id}] \u8FDC\u7AEF\u6A21\u578B\u76EE\u5F55\u89E3\u6790\u51FA 0 \u6761\uFF0C\u5DF2\u56DE\u9000\u515C\u5E95\u8868`
+        );
+        return void 0;
+      }
+      return entries;
+    } catch (error) {
+      this.ctx.logger?.warn?.(
+        `[${this.product.id}] \u8FDC\u7AEF\u6A21\u578B\u76EE\u5F55\u83B7\u53D6\u5931\u8D25\uFF0C\u5DF2\u56DE\u9000\u515C\u5E95\u8868\uFF1A${error instanceof Error ? error.message : String(error)}`
+      );
+      return void 0;
+    }
+  }
+  /** 拉取远端模型目录（账号池版本）。 */
+  async fetchModels(pool) {
+    const credential = await this.resolveModelsCredential(pool);
+    if (credential === void 0) return this.product.fallbackModels.map(fallbackToEntry);
+    return this.fetchModelsWith(credential);
+  }
+  /** 目录拉取用哪份凭据：账号池优先，其次插件自存的默认凭据。 */
+  async resolveModelsCredential(pool) {
+    if (pool !== void 0) {
+      const available2 = await pool.getAvailableAccount(this.product.id, "");
+      if (available2) return available2.credential;
+    }
+    return await this.resolveDefaultCredential();
+  }
+  /**
+   * 只取**真远端**目录；未登录 / 上游失败 / 解析出 0 条 ⇒ `[]`。
+   *
+   * ⚠ 与 {@link fetchModels} 的区别是**不回退兜底表**，专供适配器与本地桥使用。
+   *
+   * 为什么必须有这条：适配器判「这次拿到目录了吗」的判据是「返回空数组」。
+   * 若接线用 `fetchModels()`（失败时回吐兜底表），那个判据**永不命中**
+   * ⇒ 兜底表被当成远端结果写进 `remoteModels` 并永久缓存，用户登录 /
+   * 网络恢复后**再也不会重拉**（连失败冷却都不会开），只能重启 DSH。
+   * 「回退兜底表」这件事只应由**展示侧**（适配器）做一次。
+   *
+   * 日志语义与 {@link fetchModelsWith} 一致（失败 / 解析 0 条都留 warn），
+   * 只是**不**把兜底表当结果返回。
+   */
+  async fetchRemoteModelsOnly(pool) {
+    const credential = await this.resolveModelsCredential(pool);
+    if (credential === void 0) return [];
+    return await this.fetchRawModels(credential) ?? [];
+  }
+};
+function parseMinimaxModelsPayload(payload) {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return [];
+  const providers = payload.providers;
+  if (!Array.isArray(providers)) return [];
+  const minimax = providers.find(
+    (p) => typeof p === "object" && p !== null && p.providerId === "minimax"
+  );
+  if (minimax === void 0) return [];
+  const config = minimax.config;
+  if (typeof config !== "object" || config === null) return [];
+  const models = config.models;
+  if (typeof models !== "object" || models === null || Array.isArray(models)) return [];
+  const out = [];
+  for (const [id, raw] of Object.entries(models)) {
+    const withId = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? { ...raw, id } : { id };
+    const entry = normalizeMinimaxModel(withId);
+    if (entry !== void 0) out.push(entry);
+  }
+  const order = config.model_order;
+  if (Array.isArray(order)) {
+    const index = /* @__PURE__ */ new Map();
+    order.forEach((id, i) => {
+      if (typeof id === "string") index.set(id, i);
+    });
+    out.sort((a, b) => (index.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (index.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+  }
+  return out;
+}
+
 
 // vendor/channel-pack/src/credits.ts
 var CHECKIN_ACTIVITY_STATUS_PATH = "/v2/billing/meter/checkin-activity-status";
@@ -61017,232 +62934,6 @@ function formatClaimGains(totals) {
     parts.push(`+${formatUnitAmount(value, unit)}`);
   }
   return parts.length === 0 ? null : parts.join(", ");
-}
-
-// vendor/channel-pack/src/minimax-credits.ts
-var MINIMAX_SIGNIN_STATUS = Object.freeze({
-  Upcoming: 1,
-  Claimable: 2,
-  Claimed: 3,
-  Disabled: 4
-});
-var MINIMAX_CLAIM_RESULT = Object.freeze({
-  Claimed: 1,
-  AlreadyClaimed: 2
-});
-var MINIMAX_PANEL_SCENE = Object.freeze({
-  Unknown: 0,
-  First: 1,
-  Active: 2,
-  Completed: 3,
-  Broken: 4
-});
-var MINIMAX_SIGNIN_STATUS_VALUES = Object.values(MINIMAX_SIGNIN_STATUS);
-var MINIMAX_PANEL_SCENE_VALUES = Object.values(MINIMAX_PANEL_SCENE);
-function resolveMinimaxTimezoneId(resolve2 = () => Intl.DateTimeFormat().resolvedOptions().timeZone) {
-  try {
-    const zone = resolve2();
-    return typeof zone === "string" && zone.trim().length > 0 ? zone.trim() : "UTC";
-  } catch {
-    return "UTC";
-  }
-}
-function finiteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value) ? value : void 0;
-}
-function looseAmount(value) {
-  if (typeof value === "number") return Number.isFinite(value) ? value : void 0;
-  if (typeof value !== "string") return void 0;
-  const trimmed = value.trim();
-  if (trimmed === "") return void 0;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : void 0;
-}
-function parseMinimaxSigninPanel(data) {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) return void 0;
-  const record = data;
-  const scene = finiteNumber(record.scene);
-  if (scene === void 0 || !MINIMAX_PANEL_SCENE_VALUES.includes(scene)) return void 0;
-  const rawDays = record.days;
-  if (!Array.isArray(rawDays) || rawDays.length !== 7) return void 0;
-  const days = [];
-  const seen = /* @__PURE__ */ new Set();
-  let claimable = 0;
-  let today = 0;
-  for (const raw of rawDays) {
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return void 0;
-    const day2 = raw;
-    const dayNo = finiteNumber(day2.day_no);
-    const points = finiteNumber(day2.points);
-    const status = finiteNumber(day2.status);
-    const bonusRaw = day2.bonus_points;
-    const bonusPoints = bonusRaw === void 0 ? 0 : finiteNumber(bonusRaw);
-    if (dayNo === void 0 || !Number.isInteger(dayNo) || dayNo < 1 || dayNo > 7) return void 0;
-    if (seen.has(dayNo)) return void 0;
-    if (points === void 0 || points < 0) return void 0;
-    if (bonusPoints === void 0 || bonusPoints < 0) return void 0;
-    if (typeof day2.is_today !== "boolean") return void 0;
-    if (status === void 0 || !MINIMAX_SIGNIN_STATUS_VALUES.includes(status)) {
-      return void 0;
-    }
-    seen.add(dayNo);
-    if (status === MINIMAX_SIGNIN_STATUS.Claimable) claimable++;
-    if (day2.is_today) today++;
-    days.push({ dayNo, points, bonusPoints, status, isToday: day2.is_today });
-  }
-  if (claimable > 1 || today > 1) return void 0;
-  return { scene, days };
-}
-function minimaxPanelToCheckinStatus(panel) {
-  const today = panel.days.find((day2) => day2.isToday);
-  const claimedToday = today !== void 0 && today.status === MINIMAX_SIGNIN_STATUS.Claimed;
-  const sorted = [...panel.days].sort((a, b) => a.dayNo - b.dayNo);
-  const todayIndex = sorted.findIndex((day2) => day2.isToday);
-  let streakDays = 0;
-  if (todayIndex >= 0) {
-    let index = sorted[todayIndex]?.status === MINIMAX_SIGNIN_STATUS.Claimed ? todayIndex : sorted[todayIndex]?.status === MINIMAX_SIGNIN_STATUS.Claimable ? todayIndex - 1 : -1;
-    for (; index >= 0; index -= 1) {
-      if (sorted[index]?.status !== MINIMAX_SIGNIN_STATUS.Claimed) break;
-      streakDays += 1;
-    }
-  }
-  const claimable = panel.days.find((day2) => day2.status === MINIMAX_SIGNIN_STATUS.Claimable);
-  const target = today ?? claimable;
-  return {
-    active: true,
-    todayCheckedIn: claimedToday,
-    streakDays,
-    // ⚠️ points 就是总数，不相加 bonus_points
-    dailyCredit: target?.points ?? 0,
-    todayCredit: claimedToday ? today?.points ?? 0 : 0,
-    // ⚠️⚠️ **本字段当前不可判读，且几乎恒为 `true`**（2026-09-29 实测发现，
-    // **未修复** —— 因为缺权威语义依据，不擅自改）。
-    //
-    // 实测本机 7 天面板：`bonus_points` 是 **800 档日 400 / 2000 档日 1000**，
-    // **七天全都有值**。故 `bonusPoints > 0` 恒真，不携带任何信息 ——
-    // 与 `credit/details` 那个 `total_count` 误读（见 `fetchMinimaxCreditBalance`）
-    // 是**同一类缺陷形态**：拿一个「在已知样本上恰好符合预期」的字段当判据。
-    //
-    // 危害**目前为零**：`isStreakDay` 在 RPC（`computeClaimSummary` 只用
-    // `credit`）与 Channel Pack UI 上**都没有消费者**（已全仓检索确认）。
-    // 但语义仍是错的：`bonus_points` 看起来是「该日的额外奖励数额」，
-    // **不是**「今天是连续奖励日」的布尔标志。
-    //
-    // 客户端权威实现（`.minimax-forensics/shared-dist/daily-signin.js`）里
-    // **根本没有 `isStreakDay` 这个概念** —— 它只有 `getCurrentSigninStreak()`
-    //（与我们的 `streakDays` 逐行一致）。故无法从客户端反推正确判据。
-    // ⚠️ 要改先拿到 `bonus_points` 的权威语义（或真实「非连续日」样本），
-    // **不要**凭猜测把它改成别的表达式。
-    isStreakDay: (target?.bonusPoints ?? 0) > 0,
-    totalCredits: 0,
-    checkinDates: [],
-    activityName: "",
-    themeName: "",
-    endTime: ""
-  };
-}
-function unwrapEnvelopeData(payload) {
-  const nested = payload.data;
-  return typeof nested === "object" && nested !== null && !Array.isArray(nested) ? nested : payload;
-}
-async function requestEnvelope(url, credential, init, fetcher) {
-  try {
-    const headers = minimaxHeaders(credential);
-    if (init.body !== void 0) headers.set("Content-Type", "application/json");
-    const response = await fetcher(url, {
-      method: init.method,
-      headers,
-      ...init.body === void 0 ? {} : { body: init.body },
-      signal: AbortSignal.timeout(MINIMAX_REQUEST_TIMEOUT_MS)
-    });
-    const text = await response.text();
-    let payload;
-    try {
-      payload = JSON.parse(text);
-    } catch {
-      return {
-        ok: false,
-        code: response.status,
-        message: response.status === 401 || response.status === 403 ? `\u51ED\u636E\u5DF2\u5931\u6548\uFF08HTTP ${response.status}\uFF09\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55\u8BE5\u8D26\u53F7` : `\u670D\u52A1\u7AEF\u8FD4\u56DE\u4E86\u975E JSON \u54CD\u5E94\uFF08HTTP ${response.status}\uFF09`
-      };
-    }
-    if (typeof payload !== "object" || payload === null) {
-      return { ok: false, code: -1, message: "\u54CD\u5E94\u65E0\u6CD5\u89E3\u6790" };
-    }
-    const record = payload;
-    const baseResp = typeof record.base_resp === "object" && record.base_resp !== null ? record.base_resp : {};
-    const statusCode = finiteNumber(baseResp.status_code);
-    const statusMsg = typeof baseResp.status_msg === "string" ? baseResp.status_msg : "";
-    if (statusCode !== void 0 && statusCode !== 0) {
-      return { ok: false, code: statusCode, message: statusMsg || `\u4E1A\u52A1\u9519\u8BEF ${statusCode}` };
-    }
-    return { ok: true, payload: record };
-  } catch (error) {
-    return {
-      ok: false,
-      code: -1,
-      message: error instanceof Error ? error.message : String(error)
-    };
-  }
-}
-function withTimezone(base, path2, timezoneId) {
-  const url = new URL(`${base}${path2}`);
-  url.searchParams.set("timezone_id", timezoneId);
-  return url.toString();
-}
-async function fetchMinimaxSigninStatus(credential, fetcher = fetch, product = MINIMAX) {
-  const url = withTimezone(
-    product.apiHost,
-    MINIMAX_SIGNIN_STATUS_PATH,
-    resolveMinimaxTimezoneId()
-  );
-  const result = await requestEnvelope(url, credential, { method: "GET" }, fetcher);
-  if (!result.ok) return null;
-  const panel = parseMinimaxSigninPanel(unwrapEnvelopeData(result.payload));
-  return panel === void 0 ? null : minimaxPanelToCheckinStatus(panel);
-}
-async function claimMinimaxDailyCheckin(credential, fetcher = fetch, product = MINIMAX) {
-  const url = withTimezone(
-    product.apiHost,
-    MINIMAX_SIGNIN_CLAIM_PATH,
-    resolveMinimaxTimezoneId()
-  );
-  const result = await requestEnvelope(url, credential, { method: "POST", body: "{}" }, fetcher);
-  if (!result.ok) {
-    return { kind: "failed", code: result.code, message: result.message };
-  }
-  const data = unwrapEnvelopeData(result.payload);
-  const claimResult = finiteNumber(data.claim_result);
-  if (claimResult === MINIMAX_CLAIM_RESULT.AlreadyClaimed) {
-    return { kind: "already-claimed", message: "\u4ECA\u65E5\u5DF2\u7B7E\u5230" };
-  }
-  if (claimResult !== MINIMAX_CLAIM_RESULT.Claimed) {
-    return { kind: "failed", code: -1, message: "\u7B7E\u5230\u54CD\u5E94\u7F3A\u5C11\u6709\u6548\u7684 claim_result" };
-  }
-  const points = finiteNumber(data.points) ?? 0;
-  const panel = parseMinimaxSigninPanel(data.panel);
-  const status = panel === void 0 ? void 0 : minimaxPanelToCheckinStatus(panel);
-  return {
-    kind: "claimed",
-    credit: points,
-    streakDays: status?.streakDays ?? 0,
-    isStreakDay: status?.isStreakDay ?? false
-  };
-}
-async function fetchMinimaxCreditBalance(credential, fetcher = fetch, product = MINIMAX) {
-  const url = `${product.apiHost}${MINIMAX_CREDIT_DETAILS_PATH}`;
-  const result = await requestEnvelope(url, credential, { method: "GET" }, fetcher);
-  if (!result.ok) return null;
-  const data = unwrapEnvelopeData(result.payload);
-  const details = Array.isArray(data.details) ? data.details : void 0;
-  if (details === void 0 && finiteNumber(data.total_count) === void 0) return null;
-  let total = 0;
-  for (const entry of details ?? []) {
-    if (typeof entry !== "object" || entry === null) continue;
-    const remaining = looseAmount(entry.remaining_amount);
-    if (remaining !== void 0) total += remaining;
-  }
-  return { total: roundCredits(total), packages: [], expiredTotal: 0 };
 }
 
 // vendor/channel-pack/src/gemini.ts
@@ -65351,7 +67042,7 @@ function providerIdsOf(llm, modelAdapters) {
   const keys = Object.keys(modelAdapters ?? {});
   return keys.length > 0 ? keys.map((id) => ({ id })) : void 0;
 }
-function registerChannelPackRpc(ctx, pool, codearts, buddy, workbuddy, lobsterai, qoder, qoderCn, trae, cline, loomy, raccoon, minimax, zcode, gemini, modelAdapters, config = {}) {
+function registerChannelPackRpc(ctx, pool, codearts, buddy, workbuddy, lobsterai, qoder, qoderCn, trae, cline, loomy, raccoon, minimax, zcode, gemini, minimaxIntl, modelAdapters, config = {}) {
   ctx.inject(["connection"], (connectionCtx) => {
     registerChannelPackEndpoints(
       connectionCtx,
@@ -65369,6 +67060,7 @@ function registerChannelPackRpc(ctx, pool, codearts, buddy, workbuddy, lobsterai
       minimax,
       zcode,
       gemini,
+      minimaxIntl,
       modelAdapters,
       config
     );
@@ -65393,7 +67085,7 @@ async function fullCatalogIds(ctx, modelAdapters, provider) {
     return { error: `\u8BFB\u53D6\u6A21\u578B\u5217\u8868\u5931\u8D25\uFF1A${reason}` };
   }
 }
-function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lobsterai, qoder, qoderCn, trae, cline, loomy, raccoon, minimax, zcode, gemini, modelAdapters, config = {}) {
+function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lobsterai, qoder, qoderCn, trae, cline, loomy, raccoon, minimax, zcode, gemini, minimaxIntl, modelAdapters, config = {}) {
   const connection = ctx.connection ?? ctx.get("connection");
   if (!connection || typeof connection.fetch?.register !== "function") {
     ctx.logger.warn("[channel-pack] connection.fetch not available, RPC endpoints not registered");
@@ -65407,6 +67099,16 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
   const requireQoderFamily = (provider) => {
     const member = qoderFamily.find((item) => item.product.id === provider);
     if (member === void 0) throw new Error(`Unknown Qoder family provider: ${provider}`);
+    return member;
+  };
+  const minimaxFamily = [
+    { product: MINIMAX, auth: minimax },
+    { product: MINIMAX_INTL, auth: minimaxIntl }
+  ];
+  const isMinimaxFamily = (provider) => minimaxFamily.some((member) => member.product.id === provider);
+  const requireMinimaxFamily = (provider) => {
+    const member = minimaxFamily.find((item) => item.product.id === provider);
+    if (member === void 0) throw new Error(`Unknown MiniMax family provider: ${provider}`);
     return member;
   };
   const pendingSmsMsgid = /* @__PURE__ */ new Map();
@@ -65864,10 +67566,13 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             });
           });
           return { ok: true, value: { accountId: id, loginUrl: raccoonStarted.loginUrl } };
-        } else if (provider === MINIMAX.id) {
+        } else if (isMinimaxFamily(provider)) {
+          const minimaxMember = requireMinimaxFamily(provider);
+          const minimaxProduct = minimaxMember.product;
+          const minimaxAuth = minimaxMember.auth;
           await pool.addAccount({
             id,
-            provider: MINIMAX.id,
+            provider: minimaxProduct.id,
             nickname: id,
             enabled: true,
             credentialRef: refName,
@@ -65876,7 +67581,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           });
           let minimaxStarted;
           try {
-            minimaxStarted = await minimax.startLogin();
+            minimaxStarted = await minimaxAuth.startLogin();
           } catch (error) {
             void pool.removeAccount(id).catch(() => {
             });
@@ -65884,7 +67589,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             throw new Error(`\u65E0\u6CD5\u542F\u52A8 MiniMax \u767B\u5F55\uFF08\u8BBE\u5907\u7801\u7533\u8BF7\u5931\u8D25\uFF09\uFF1A${reason}`);
           }
           minimaxStarted.result.then(async (credential) => {
-            const result = await minimax.persistLogin(credential, { refName });
+            const result = await minimaxAuth.persistLogin(credential, { refName });
             await pool.updateAccount(id, {
               // ⚠️ `persistLogin` 的 `accountId` 对真实凭据**恒为 `undefined`** ——
               // MiniMax 的 `access_token` **不是 JWT**（`mmoat_` 前缀、60 字符、
@@ -65900,7 +67605,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
               refreshable: isMinimaxRefreshable(credential)
             });
           }).catch((error) => {
-            ctx.logger.warn(`[channel-pack] background ${MINIMAX.id} login failed for ${id}: ${String(error)}`);
+            ctx.logger.warn(`[channel-pack] background ${minimaxProduct.id} login failed for ${id}: ${String(error)}`);
             void pool.removeAccount(id).catch(() => {
             });
           });
@@ -66072,8 +67777,10 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
               await raccoon.refreshAccountCredential(entry.credentialRef, pool, entry.id);
               break;
             case MINIMAX.id:
-              await minimax.refreshAccountCredential(entry.credentialRef, pool, entry.id);
+            case MINIMAX_INTL.id: {
+              await requireMinimaxFamily(entry.provider).auth.refreshAccountCredential(entry.credentialRef, pool, entry.id);
               break;
+            }
             case ZCODE.id:
               await zcode.refreshAccountCredential(entry.credentialRef, pool, entry.id);
               break;
@@ -66476,14 +68183,14 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
           };
         }
-        if (req.provider === MINIMAX.id) {
+        if (isMinimaxFamily(req.provider)) {
           const minimaxStatusAccounts = await pool.listAccounts(req.provider);
           const value = await collectCreditsStatus(
             minimaxStatusAccounts,
-            void 0,
+            requireMinimaxFamily(req.provider).product,
             {
               resolve: (ref) => ctx.credentials.resolve(ref),
-              fetchStatus: (credential) => fetchMinimaxSigninStatus(credential),
+              fetchStatus: (credential, product) => fetchMinimaxSigninStatus(credential, minimaxSiteFetch(config.fetcher ?? fetch), product),
               warn: (msg) => ctx.logger?.warn?.(msg)
             }
           );
@@ -66618,11 +68325,11 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
           };
         }
-        if (req.provider === MINIMAX.id) {
-          const value2 = await collectClaimResults(accounts, void 0, {
+        if (isMinimaxFamily(req.provider)) {
+          const value2 = await collectClaimResults(accounts, requireMinimaxFamily(req.provider).product, {
             resolve: (ref) => ctx.credentials.resolve(ref),
-            fetchStatus: (credential) => fetchMinimaxSigninStatus(credential),
-            claim: (credential) => claimMinimaxDailyCheckin(credential),
+            fetchStatus: (credential, product) => fetchMinimaxSigninStatus(credential, minimaxSiteFetch(config.fetcher ?? fetch), product),
+            claim: (credential, product) => claimMinimaxDailyCheckin(credential, minimaxSiteFetch(config.fetcher ?? fetch), product),
             warn: (msg) => ctx.logger?.warn?.(msg)
           });
           return { ok: true, value: value2 };
@@ -66794,10 +68501,10 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
           };
         }
-        if (req.provider === MINIMAX.id) {
-          const values2 = await collectCreditBalances(accounts, void 0, {
+        if (isMinimaxFamily(req.provider)) {
+          const values2 = await collectCreditBalances(accounts, requireMinimaxFamily(req.provider).product, {
             resolve: (ref) => ctx.credentials.resolve(ref),
-            fetchBalance: (credential) => fetchMinimaxCreditBalance(credential),
+            fetchBalance: (credential, product) => fetchMinimaxCreditBalance(credential, minimaxSiteFetch(config.fetcher ?? fetch), product),
             warn: (msg) => ctx.logger?.warn?.(msg)
           });
           return { ok: true, value: { accounts: values2 } };
@@ -70136,1089 +71843,6 @@ async function pickBuddyAccount(selector, candidates, options) {
   return { kind: allowPermanent ? "exhausted" : "locked", tried, ...reason ? { reason } : {} };
 }
 
-// vendor/channel-pack/src/minimax-auth.ts
-import { Service as Service10 } from "@deepseek-ai/cordis";
-import { credentialRef as credentialRef14 } from "@deepseek-ai/dsh-credentials";
-
-// vendor/channel-pack/src/minimax-oauth.ts
-import { createHash as createHash8, randomBytes as randomBytes12 } from "node:crypto";
-var MinimaxLoginCancelledError = class extends Error {
-  constructor(message2 = "\u7528\u6237\u53D6\u6D88\u4E86 MiniMax \u6388\u6743") {
-    super(message2);
-    this.name = "MinimaxLoginCancelledError";
-  }
-};
-var MinimaxLoginExpiredError = class extends Error {
-  constructor(message2 = "MiniMax \u8BBE\u5907\u7801\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55") {
-    super(message2);
-    this.name = "MinimaxLoginExpiredError";
-  }
-};
-function nonEmptyString3(value) {
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : void 0;
-}
-function positiveNumber2(value) {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : void 0;
-}
-function buildMinimaxDeviceCodeBody(codeChallenge, product = MINIMAX) {
-  return new URLSearchParams({
-    client_id: product.clientId,
-    scope: product.scope,
-    audience: product.audience,
-    code_challenge: codeChallenge,
-    code_challenge_method: "S256"
-  });
-}
-function buildMinimaxPollBody(auth, product = MINIMAX) {
-  return new URLSearchParams({
-    grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-    device_code: auth.deviceCode,
-    client_id: product.clientId,
-    code_verifier: auth.codeVerifier
-  });
-}
-function buildMinimaxRefreshBody(refreshToken2, product = MINIMAX) {
-  return new URLSearchParams({
-    grant_type: "refresh_token",
-    refresh_token: refreshToken2,
-    client_id: product.clientId,
-    scope: product.scope,
-    audience: product.audience
-  });
-}
-function parseMinimaxDeviceAuthorization(payload) {
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return void 0;
-  const record = payload;
-  const deviceCode = nonEmptyString3(record.device_code);
-  const userCode = nonEmptyString3(record.user_code);
-  const verificationUri = nonEmptyString3(record.verification_uri) ?? nonEmptyString3(record.verification_url);
-  const expiresInSec = positiveNumber2(record.expires_in);
-  if (deviceCode === void 0 || userCode === void 0 || verificationUri === void 0 || expiresInSec === void 0) {
-    return void 0;
-  }
-  const intervalSec = positiveNumber2(record.interval) ?? 5;
-  return {
-    deviceCode,
-    codeVerifier: "",
-    userCode,
-    verificationUri,
-    verificationUriComplete: nonEmptyString3(record.verification_uri_complete) ?? verificationUri,
-    expiresInSec,
-    intervalSec
-  };
-}
-function parseMinimaxTokenGrant(payload, previousRefreshToken, product = MINIMAX) {
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-    throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u4E0D\u662F\u5BF9\u8C61");
-  }
-  const record = payload;
-  const accessToken = nonEmptyString3(record.access_token);
-  const refreshToken2 = nonEmptyString3(record.refresh_token) ?? previousRefreshToken;
-  const tokenType = nonEmptyString3(record.token_type);
-  const expiresInSec = positiveNumber2(record.expires_in);
-  if (accessToken === void 0) throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u7F3A\u5C11 access_token");
-  if (refreshToken2 === void 0) throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u7F3A\u5C11 refresh_token");
-  if (tokenType === void 0 || tokenType.toLowerCase() !== "bearer") {
-    throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u7684 token_type \u4E0D\u662F Bearer");
-  }
-  if (expiresInSec === void 0) throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u7F3A\u5C11 expires_in");
-  const rawScope = record.scope;
-  const scope = typeof rawScope === "string" ? rawScope : "";
-  if (!scope.split(/\s+/u).filter(Boolean).includes(product.scope)) {
-    throw new Error(`MiniMax \u4EE4\u724C\u54CD\u5E94\u7684 scope \u4E0D\u542B ${product.scope}`);
-  }
-  const expiresAt = Date.now() + expiresInSec * 1e3;
-  const fromJwt = decodeJwtExpMs2(accessToken);
-  const accountId = decodeJwtSub(accessToken);
-  return {
-    access_token: accessToken,
-    refresh_token: refreshToken2,
-    token_type: "Bearer",
-    expires_at: String(fromJwt ?? expiresAt),
-    scope,
-    ...accountId === void 0 ? {} : { account_id: accountId }
-  };
-}
-function createMinimaxPkce() {
-  const codeVerifier = randomBytes12(32).toString("base64url");
-  const codeChallenge = createHash8("sha256").update(codeVerifier, "ascii").digest("base64url");
-  return { codeVerifier, codeChallenge };
-}
-async function startMinimaxDeviceAuthorization(fetcher = fetch, product = MINIMAX) {
-  const pkce = createMinimaxPkce();
-  const response = await fetcher(`${product.accountHost}${MINIMAX_DEVICE_CODE_PATH}`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/x-www-form-urlencoded"
-    },
-    body: buildMinimaxDeviceCodeBody(pkce.codeChallenge, product),
-    signal: AbortSignal.timeout(MINIMAX_OAUTH_TIMEOUT_MS)
-  });
-  if (!response.ok) {
-    throw new Error(`MiniMax \u8BBE\u5907\u7801\u7533\u8BF7\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
-  }
-  const parsed = parseMinimaxDeviceAuthorization(await response.json().catch(() => void 0));
-  if (parsed === void 0) throw new Error("MiniMax \u8BBE\u5907\u7801\u54CD\u5E94\u65E0\u6CD5\u89E3\u6790");
-  return { ...parsed, codeVerifier: pkce.codeVerifier };
-}
-async function pollMinimaxDeviceToken(auth, options = {}) {
-  const fetcher = options.fetcher ?? fetch;
-  const sleep5 = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
-  const now = options.now ?? Date.now;
-  const product = options.product ?? MINIMAX;
-  const deadline = now() + auth.expiresInSec * 1e3;
-  let intervalMs = auth.intervalSec * 1e3;
-  while (now() < deadline) {
-    options.signal?.throwIfAborted();
-    const response = await fetcher(`${product.accountHost}${MINIMAX_TOKEN_PATH}`, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: buildMinimaxPollBody(auth, product),
-      signal: options.signal ?? AbortSignal.timeout(MINIMAX_OAUTH_TIMEOUT_MS)
-    });
-    const body = await response.json().catch(() => void 0);
-    const record = typeof body === "object" && body !== null && !Array.isArray(body) ? body : {};
-    const status = nonEmptyString3(record.status);
-    const error = nonEmptyString3(record.error);
-    if (response.ok && status === "pending") {
-      await sleep5(intervalMs);
-      continue;
-    }
-    if (response.ok && status === "slow_down") {
-      intervalMs += 5e3;
-      await sleep5(intervalMs);
-      continue;
-    }
-    if (response.ok && (status === "denied" || status === "access_denied")) {
-      throw new MinimaxLoginCancelledError();
-    }
-    if (response.ok && (status === "expired" || status === "expired_token")) {
-      throw new MinimaxLoginExpiredError();
-    }
-    if (error === "authorization_pending") {
-      await sleep5(intervalMs);
-      continue;
-    }
-    if (error === "slow_down") {
-      intervalMs += 5e3;
-      await sleep5(intervalMs);
-      continue;
-    }
-    if (response.ok) return parseMinimaxTokenGrant(body, void 0, product);
-    throw new Error(`MiniMax \u6388\u6743\u5931\u8D25\uFF1A${error ?? `HTTP ${response.status}`}`);
-  }
-  throw new MinimaxLoginExpiredError();
-}
-async function refreshMinimaxCredential(refreshToken2, fetcher = fetch, product = MINIMAX) {
-  const response = await fetcher(`${product.accountHost}${MINIMAX_TOKEN_PATH}`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/x-www-form-urlencoded"
-    },
-    body: buildMinimaxRefreshBody(refreshToken2, product),
-    signal: AbortSignal.timeout(MINIMAX_OAUTH_TIMEOUT_MS)
-  });
-  const body = await response.json().catch(() => void 0);
-  if (!response.ok) {
-    const record = typeof body === "object" && body !== null ? body : {};
-    const error = nonEmptyString3(record.error) ?? `HTTP ${response.status}`;
-    throw new Error(`MiniMax \u7EED\u671F\u5931\u8D25\uFF1A${error}`);
-  }
-  return parseMinimaxTokenGrant(body, refreshToken2, product);
-}
-
-// vendor/channel-pack/src/minimax-auth.ts
-var MINIMAX_EXPIRY_ACCESSORS = {
-  expiresAtOf: (credential) => minimaxCredentialExpiresAtMs(credential),
-  refreshableOf: (credential) => isMinimaxRefreshable(credential),
-  identityOf: (credential) => credential.access_token
-};
-var MinimaxRefreshTokenExpiredError = class extends Error {
-  constructor(message2) {
-    super(message2);
-    this.name = "RefreshTokenExpiredError";
-  }
-};
-function parseMinimaxCredential(value) {
-  try {
-    const parsed = JSON.parse(value);
-    return typeof parsed === "object" && parsed !== null && typeof parsed.access_token === "string" && parsed.access_token.length > 0 ? parsed : void 0;
-  } catch {
-    return void 0;
-  }
-}
-var MinimaxAuth = class extends Service10 {
-  constructor(ctx, options = {}) {
-    const product = options.product ?? MINIMAX;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
-    this.options = options;
-    this.product = product;
-    this.credentialRefName = product.defaultCredentialRef;
-  }
-  /** 本实例所属的产品配置。 */
-  product;
-  /** 本实例默认读写的凭据 ref 名称。 */
-  credentialRefName;
-  lastRefreshError;
-  get fetchImpl() {
-    return this.options.fetchImpl ?? fetch;
-  }
-  /** 申请设备码（供 RPC 提前拿到 loginUrl）。 */
-  async fetchDeviceAuthorization() {
-    return startMinimaxDeviceAuthorization(this.fetchImpl, this.product);
-  }
-  /**
-   * 两步式登录：**立即**返回 `loginUrl`，后台轮询。
-   *
-   * ⚠️ 不能在这里阻塞等授权完成 —— 前端 `window.open` 只在
-   * transient activation 窗口内有效（见 AGENTS.md「两步式登录」）。
-   */
-  async startLogin() {
-    const auth = await this.fetchDeviceAuthorization();
-    let aborted = false;
-    const controller = new AbortController();
-    const result = pollMinimaxDeviceToken(auth, {
-      fetcher: this.fetchImpl,
-      ...this.options.sleep === void 0 ? {} : { sleep: this.options.sleep },
-      signal: controller.signal,
-      product: this.product
-    });
-    result.catch(() => {
-    });
-    return {
-      loginUrl: auth.verificationUriComplete,
-      result,
-      close: () => {
-        aborted = true;
-        controller.abort();
-      }
-    };
-  }
-  /**
-   * 落盘凭据（登录成功后调用）。
-   *
-   * ⚠️ 返回 `accountId` 供调用方构造展示名。
-   */
-  async persistLogin(credential, options) {
-    const payload = {
-      ...credential,
-      ...options.nickname === void 0 ? {} : { nickname: options.nickname }
-    };
-    await this.ctx.credentials.set(credentialRef14(options.refName), JSON.stringify(payload));
-    this.lastRefreshError = void 0;
-    return { ...credential.account_id === void 0 ? {} : { accountId: credential.account_id } };
-  }
-  /** 解析默认单凭据。 */
-  async resolveDefaultCredential() {
-    const resolved = await this.ctx.credentials.resolve(credentialRef14(this.credentialRefName));
-    if (!resolved) return void 0;
-    return parseMinimaxCredential(resolved.value);
-  }
-  /** 续期默认单凭据。 */
-  async refresh() {
-    const credential = await this.resolveDefaultCredential();
-    if (credential === void 0) {
-      throw new MinimaxRefreshTokenExpiredError("\u51ED\u636E\u672A\u914D\u7F6E\uFF0C\u8BF7\u5148\u767B\u5F55");
-    }
-    if (!isMinimaxRefreshable(credential)) {
-      throw new MinimaxRefreshTokenExpiredError("\u51ED\u636E\u7F3A\u5C11 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
-    }
-    try {
-      const next = await refreshMinimaxCredential(
-        credential.refresh_token,
-        this.fetchImpl,
-        this.product
-      );
-      await this.ctx.credentials.set(credentialRef14(this.credentialRefName), JSON.stringify(next));
-      this.lastRefreshError = void 0;
-    } catch (error) {
-      const message2 = error instanceof Error ? error.message : String(error);
-      this.lastRefreshError = message2;
-      throw error;
-    }
-  }
-  /**
-   * 续期**指定 ref**（RPC `account.refresh` / 定时器）。
-   *
-   * ⚠️ 只读写传入的 ref，**不碰**默认单凭据 ref。
-   * ⚠️ **走共享实现 `refreshAccountWithReconcile`** —— 它保证「凭据仍有效」时
-   * 也把池值对账（见 `refreshAll` 的注释）。
-   */
-  async refreshAccountCredential(refName, pool, accountId) {
-    const ref = credentialRef14(refName);
-    const resolved = await this.ctx.credentials.resolve(ref);
-    if (!resolved) throw new Error("\u51ED\u636E\u672A\u914D\u7F6E");
-    const credential = parseMinimaxCredential(resolved.value);
-    if (!credential) throw new Error("\u51ED\u636E\u89E3\u6790\u5931\u8D25");
-    if (!isMinimaxRefreshable(credential)) {
-      throw new MinimaxRefreshTokenExpiredError("\u51ED\u636E\u7F3A\u5C11 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
-    }
-    if (pool === void 0) {
-      const next = await this.refreshCredentialFor(credential);
-      await this.ctx.credentials.set(ref, JSON.stringify(next));
-      return;
-    }
-    await refreshAccountWithReconcile({
-      pool,
-      provider: this.product.id,
-      tag: `[${this.product.id}]`,
-      accountId: accountId ?? "",
-      credential,
-      accessors: MINIMAX_EXPIRY_ACCESSORS,
-      refresh: (c) => this.refreshCredentialFor(c),
-      save: (c) => this.ctx.credentials.set(ref, JSON.stringify(c)),
-      warn: (message2) => this.ctx.logger?.warn?.(message2),
-      info: (message2) => this.ctx.logger?.info?.(message2)
-    });
-  }
-  /**
-   * 批量续期：**只按 `refreshable` 过滤，不看 `enabled`**。
-   *
-   * ⚠️ **必须走共享实现 `refreshAccountWithReconcile`**（`src/expiry-sync.ts`），
-   * **不要**手写对账逻辑。九个既有 provider 里**八个**都用它
-   *（buddy / cline / lobsterai / qoder / service / trae / loomy / raccoon 的部分路径）；
-   * 手写版本会在「凭据仍有效」的分支漏掉池值对账，导致 UI **永远**显示「已过期」
-   * —— 那正是 `src/expiry-sync.ts` 模块注释记录的真实缺陷。
-   *
-   * 照 `src/cline-auth.ts` 的 `refreshAll` 形态（它是最规范的一份）。
-   */
-  async refreshAll(pool) {
-    const accounts = await pool.listAccounts(this.product.id);
-    for (const entry of accounts) {
-      if (!entry.refreshable) continue;
-      try {
-        const ref = credentialRef14(entry.credentialRef);
-        const resolved = await this.ctx.credentials.resolve(ref);
-        if (!resolved) {
-          await pool.updateAccount(entry.id, { refreshable: false });
-          continue;
-        }
-        const credential = parseMinimaxCredential(resolved.value);
-        if (!credential || !isMinimaxRefreshable(credential)) {
-          await pool.updateAccount(entry.id, { refreshable: false });
-          continue;
-        }
-        await refreshAccountWithReconcile({
-          pool,
-          provider: this.product.id,
-          tag: `[${this.product.id}]`,
-          accountId: entry.id,
-          credential,
-          accessors: MINIMAX_EXPIRY_ACCESSORS,
-          current: entry,
-          refresh: (c) => this.refreshCredentialFor(c),
-          save: (c) => this.ctx.credentials.set(ref, JSON.stringify(c)),
-          warn: (message2) => this.ctx.logger?.warn?.(message2)
-        });
-      } catch (error) {
-        if (error instanceof MinimaxRefreshTokenExpiredError) {
-          try {
-            await pool.updateAccount(entry.id, { refreshable: false });
-          } catch {
-          }
-          this.ctx.logger?.warn?.(
-            `[minimax] \u8D26\u53F7 ${entry.id} \u7684 refresh_token \u5DF2\u5931\u6548\uFF0C\u5DF2\u6807\u8BB0\u4E3A\u4E0D\u53EF\u7EED\u671F\uFF08\u9700\u91CD\u65B0\u767B\u5F55\uFF09`
-          );
-        } else {
-          this.ctx.logger?.warn?.(
-            `[minimax] \u8D26\u53F7 ${entry.id} \u7EED\u671F\u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`
-          );
-        }
-      }
-    }
-  }
-  /**
-   * 续期给定凭据（供 `refreshAccountWithReconcile` 的 `refresh` 回调）。
-   *
-   * ⚠️ **不落盘** —— 落盘由共享实现的 `save` 回调负责。
-   */
-  async refreshCredentialFor(credential) {
-    if (!isMinimaxRefreshable(credential)) {
-      throw new MinimaxRefreshTokenExpiredError("\u51ED\u636E\u7F3A\u5C11 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
-    }
-    try {
-      return await refreshMinimaxCredential(
-        credential.refresh_token,
-        this.fetchImpl,
-        this.product
-      );
-    } catch (error) {
-      const message2 = error instanceof Error ? error.message : String(error);
-      if (/invalid_grant|expired|revoked/i.test(message2)) {
-        throw new MinimaxRefreshTokenExpiredError("refresh_token \u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
-      }
-      throw error;
-    }
-  }
-  /**
-   * 拉取远端模型目录（给定凭据）。
-   *
-   * ⚠️ **测试专用入口**（无需账号池）：`fetchModels` 是它的薄包装。
-   */
-  async fetchModelsWith(credential) {
-    const raw = await this.fetchRawModels(credential);
-    return raw ?? this.product.fallbackModels.map(fallbackToEntry);
-  }
-  /**
-   * 拉取**裸**远端目录：拿到就是拿到，拿不到一律 `undefined`（**不**回退兜底表）。
-   *
-   * 这是全插件唯一一处真正解析远端模型目录的地方；两个公开入口的差别只在
-   * 「拿不到时回吐什么」：
-   * - {@link fetchModelsWith} / {@link fetchModels} ⇒ **展示侧**语义，回退兜底表；
-   * - {@link fetchRemoteModelsOnly} ⇒ **接线侧**语义，回 `[]`。
-   *
-   * ⚠ 把这个区分做在**这里**（而不是让接线自己去比对结果与兜底表）是刻意的：
-   * 兜底表内容可以被改写，若远端下发的恰好与兜底表相同，「比较内容」的判据会把
-   * 一次成功的拉取误判为失败。只有「解析函数返回了几个条目」这个**内部事实**
-   * 能可靠区分两者。
-   */
-  async fetchRawModels(credential) {
-    try {
-      const url = new URL(`${this.product.apiHost}${MINIMAX_MODELS_PATH}`);
-      url.searchParams.set("region", this.product.region);
-      url.searchParams.set("buildEnv", this.product.buildEnv);
-      const response = await this.fetchImpl(url.toString(), {
-        headers: minimaxHeaders(credential),
-        signal: AbortSignal.timeout(MINIMAX_REQUEST_TIMEOUT_MS)
-      });
-      if (!response.ok) return void 0;
-      const body = await response.json().catch(() => void 0);
-      const entries = parseMinimaxModelsPayload(body);
-      if (entries.length === 0) {
-        this.ctx.logger?.warn?.(
-          `[${this.product.id}] \u8FDC\u7AEF\u6A21\u578B\u76EE\u5F55\u89E3\u6790\u51FA 0 \u6761\uFF0C\u5DF2\u56DE\u9000\u515C\u5E95\u8868`
-        );
-        return void 0;
-      }
-      return entries;
-    } catch (error) {
-      this.ctx.logger?.warn?.(
-        `[${this.product.id}] \u8FDC\u7AEF\u6A21\u578B\u76EE\u5F55\u83B7\u53D6\u5931\u8D25\uFF0C\u5DF2\u56DE\u9000\u515C\u5E95\u8868\uFF1A${error instanceof Error ? error.message : String(error)}`
-      );
-      return void 0;
-    }
-  }
-  /** 拉取远端模型目录（账号池版本）。 */
-  async fetchModels(pool) {
-    const credential = await this.resolveModelsCredential(pool);
-    if (credential === void 0) return this.product.fallbackModels.map(fallbackToEntry);
-    return this.fetchModelsWith(credential);
-  }
-  /** 目录拉取用哪份凭据：账号池优先，其次插件自存的默认凭据。 */
-  async resolveModelsCredential(pool) {
-    if (pool !== void 0) {
-      const available2 = await pool.getAvailableAccount(this.product.id, "");
-      if (available2) return available2.credential;
-    }
-    return await this.resolveDefaultCredential();
-  }
-  /**
-   * 只取**真远端**目录；未登录 / 上游失败 / 解析出 0 条 ⇒ `[]`。
-   *
-   * ⚠ 与 {@link fetchModels} 的区别是**不回退兜底表**，专供适配器与本地桥使用。
-   *
-   * 为什么必须有这条：适配器判「这次拿到目录了吗」的判据是「返回空数组」。
-   * 若接线用 `fetchModels()`（失败时回吐兜底表），那个判据**永不命中**
-   * ⇒ 兜底表被当成远端结果写进 `remoteModels` 并永久缓存，用户登录 /
-   * 网络恢复后**再也不会重拉**（连失败冷却都不会开），只能重启 DSH。
-   * 「回退兜底表」这件事只应由**展示侧**（适配器）做一次。
-   *
-   * 日志语义与 {@link fetchModelsWith} 一致（失败 / 解析 0 条都留 warn），
-   * 只是**不**把兜底表当结果返回。
-   */
-  async fetchRemoteModelsOnly(pool) {
-    const credential = await this.resolveModelsCredential(pool);
-    if (credential === void 0) return [];
-    return await this.fetchRawModels(credential) ?? [];
-  }
-};
-function parseMinimaxModelsPayload(payload) {
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return [];
-  const providers = payload.providers;
-  if (!Array.isArray(providers)) return [];
-  const minimax = providers.find(
-    (p) => typeof p === "object" && p !== null && p.providerId === "minimax"
-  );
-  if (minimax === void 0) return [];
-  const config = minimax.config;
-  if (typeof config !== "object" || config === null) return [];
-  const models = config.models;
-  if (typeof models !== "object" || models === null || Array.isArray(models)) return [];
-  const out = [];
-  for (const [id, raw] of Object.entries(models)) {
-    const withId = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? { ...raw, id } : { id };
-    const entry = normalizeMinimaxModel(withId);
-    if (entry !== void 0) out.push(entry);
-  }
-  const order = config.model_order;
-  if (Array.isArray(order)) {
-    const index = /* @__PURE__ */ new Map();
-    order.forEach((id, i) => {
-      if (typeof id === "string") index.set(id, i);
-    });
-    out.sort((a, b) => (index.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (index.get(b.id) ?? Number.MAX_SAFE_INTEGER));
-  }
-  return out;
-}
-
-// vendor/channel-pack/src/minimax-adapter.ts
-import { LlmAdapter as LlmAdapter11, LlmError as LlmError18, ReasoningEffortId as ReasoningEffortId14 } from "@deepseek-ai/dsh-llm";
-
-// vendor/channel-pack/src/minimax-messages.ts
-import { ToolCallId as ToolCallId8 } from "@deepseek-ai/dsh-llm";
-function buildMinimaxMessagesPayload(options) {
-  const payload = {
-    model: options.model,
-    stream: true,
-    messages: serializeMinimaxMessages(options.messages, options.images)
-  };
-  if (options.maxTokens !== void 0) payload.max_tokens = options.maxTokens;
-  const systemText = [...new Set([options.system, collectHarnessSystem(options.messages)].filter((text) => typeof text === "string" && text !== ""))].join("\n\n");
-  if (systemText !== "") payload.system = systemText;
-  if (options.temperature !== void 0) payload.temperature = options.temperature;
-  if (options.stop !== void 0 && options.stop.length > 0) payload.stop_sequences = [...options.stop];
-  if (options.tools !== void 0 && options.tools.length > 0) {
-    payload.tools = options.tools.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      input_schema: tool.parameters
-    }));
-  }
-  if (options.effort === "none") {
-    payload.thinking = { type: "disabled" };
-    return payload;
-  }
-  if (options.effort === "on") {
-    payload.thinking = { type: "adaptive" };
-    return payload;
-  }
-  if (options.requiresAdaptiveThinking === true) {
-    payload.thinking = { type: "adaptive" };
-    if (options.effort !== void 0) payload.output_config = { effort: options.effort };
-  } else if (options.effort !== void 0) {
-    payload.thinking = { type: "adaptive" };
-    payload.output_config = { effort: options.effort };
-  }
-  return payload;
-}
-function blockText(block) {
-  if (block.type === "text") return block.text;
-  if (block.type === "reasoning") return block.text;
-  return "";
-}
-function serializeMinimaxMessages(messages, images) {
-  const normalized = normalizeHarnessMessages(
-    messages
-  );
-  const { keepCallIds, keepResultIds } = resolveToolPairing(normalized);
-  const out = [];
-  let pendingAssistant;
-  let pendingToolResults = [];
-  const commitPending = () => {
-    if (pendingAssistant === void 0 && pendingToolResults.length === 0) return;
-    if (pendingAssistant !== void 0) out.push(pendingAssistant);
-    if (pendingToolResults.length > 0) {
-      out.push({ role: "user", content: pendingToolResults });
-      pendingToolResults = [];
-    }
-    pendingAssistant = void 0;
-  };
-  for (const message2 of normalized) {
-    if (message2.role === "system") continue;
-    const content = [];
-    let blocks = 0;
-    for (const block of message2.content) {
-      blocks++;
-      if (block.type === "tool-call") {
-        if (!keepCallIds.has(String(block.id))) continue;
-        content.push({
-          type: "tool_use",
-          id: block.id,
-          name: block.name,
-          // ⚠️ 解析成对象；失败退化 `{}`（不编造参数，也不丢块）
-          input: parseToolArguments3(block.arguments)
-        });
-        continue;
-      }
-      if (block.type === "tool-result") {
-        if (!keepResultIds.has(String(block.toolCallId))) continue;
-        pendingToolResults.push({
-          type: "tool_result",
-          tool_use_id: block.toolCallId,
-          // ⚠️ 工具结果内的图片也要内联（否则「工具返回截图」的场景会丢图）。
-          content: serializeToolResultContent(block.content, images),
-          ...block.isError === true ? { is_error: true } : {}
-        });
-        continue;
-      }
-      if (block.type === "image") {
-        const ref = block.attachment;
-        const attachmentId = typeof ref?.attachmentId === "string" ? ref.attachmentId : void 0;
-        const inline = attachmentId === void 0 ? void 0 : images?.get(attachmentId);
-        if (inline === void 0) {
-          throw new Error(
-            "minimax: \u56FE\u7247\u672A\u80FD\u5185\u8054\uFF08\u9644\u4EF6\u670D\u52A1\u4E0D\u53EF\u7528\u6216\u8BFB\u53D6\u5931\u8D25\uFF09\uFF0C\u62D2\u7EDD\u53D1\u51FA\u7F3A\u5C11\u56FE\u7247\u7684\u8BF7\u6C42"
-          );
-        }
-        content.push({
-          type: "image",
-          source: {
-            type: "base64",
-            media_type: inline.mediaType,
-            data: inline.data
-          }
-        });
-        continue;
-      }
-      const text = blockText(block);
-      if (text === "") continue;
-      if (message2.role === "assistant" && block.type === "reasoning") {
-        continue;
-      }
-      content.push({ type: "text", text });
-    }
-    const isPureToolMessage = message2.role !== "assistant" && content.length === 0 && blocks > 0;
-    if (isPureToolMessage) continue;
-    if (message2.role === "assistant") {
-      commitPending();
-      if (content.length === 0) continue;
-      pendingAssistant = { role: "assistant", content };
-      continue;
-    }
-    commitPending();
-    if (content.length > 0) out.push({ role: "user", content });
-  }
-  commitPending();
-  return out;
-}
-function serializeToolResultContent(blocks, images) {
-  const out = [];
-  for (const block of blocks) {
-    if (block.type === "image") {
-      const ref = block.attachment;
-      const attachmentId = typeof ref?.attachmentId === "string" ? ref.attachmentId : void 0;
-      const inline = attachmentId === void 0 ? void 0 : images?.get(attachmentId);
-      if (inline !== void 0) {
-        out.push({
-          type: "image",
-          source: { type: "base64", media_type: inline.mediaType, data: inline.data }
-        });
-      }
-      continue;
-    }
-    const text = blockText(block);
-    if (text !== "") out.push({ type: "text", text });
-  }
-  return out;
-}
-function parseToolArguments3(raw) {
-  if (raw.trim() === "") return {};
-  try {
-    const parsed = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-function mapMinimaxStopReason(reason) {
-  const text = typeof reason === "string" ? reason : "";
-  if (text === "tool_use") return { kind: "tool-calls" };
-  if (text === "max_tokens") return { kind: "max-tokens" };
-  if (text === "refusal") return { kind: "stop" };
-  return { kind: "stop" };
-}
-function readMinimaxUsage(raw) {
-  if (typeof raw !== "object" || raw === null) return {};
-  const u = raw;
-  const out = {};
-  const input = nonNegativeInt2(u.input_tokens);
-  if (input !== void 0) out.inputTokens = input;
-  const output = nonNegativeInt2(u.output_tokens);
-  if (output !== void 0) out.outputTokens = output;
-  const cacheRead = nonNegativeInt2(u.cache_read_input_tokens);
-  if (cacheRead !== void 0) out.cacheReadTokens = cacheRead;
-  const cacheWrite = nonNegativeInt2(u.cache_creation_input_tokens);
-  if (cacheWrite !== void 0) out.cacheWriteTokens = cacheWrite;
-  const details = u.output_tokens_details;
-  if (typeof details === "object" && details !== null) {
-    const thinking = nonNegativeInt2(details.thinking_tokens);
-    if (thinking !== void 0) out.reasoningTokens = thinking;
-  }
-  return out;
-}
-function nonNegativeInt2(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : void 0;
-}
-async function* consumeMinimaxSse(options) {
-  const reader = options.body.getReader();
-  const decoder2 = new TextDecoder();
-  let buffer = "";
-  let eventName = "";
-  const blocks = /* @__PURE__ */ new Map();
-  let stopReason;
-  let usage = { inputTokens: 0, outputTokens: 0 };
-  let sawAnyChunk = false;
-  const processLine = async function* (rawLine) {
-    const line2 = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    if (line2 === "") {
-      eventName = "";
-      return;
-    }
-    if (line2.startsWith("event:")) {
-      eventName = line2.slice(6).trim();
-      return;
-    }
-    if (!line2.startsWith("data:")) return;
-    const data = line2.slice(5).trim();
-    if (data === "") return;
-    let parsed;
-    try {
-      parsed = JSON.parse(data);
-    } catch {
-      return;
-    }
-    if (typeof parsed !== "object" || parsed === null) return;
-    const frame = parsed;
-    const type = typeof frame.type === "string" ? frame.type : eventName;
-    if (type === "error") {
-      const error = frame.error;
-      const message2 = typeof error === "object" && error !== null ? String(error.message ?? "\u672A\u77E5\u9519\u8BEF") : "\u672A\u77E5\u9519\u8BEF";
-      throw new Error(`minimax: \u6D41\u5185\u9519\u8BEF\uFF1A${message2}`);
-    }
-    if (type === "message_start") {
-      const message2 = frame.message;
-      if (typeof message2 === "object" && message2 !== null) {
-        usage = { ...usage, ...readMinimaxUsage(message2.usage) };
-      }
-      return;
-    }
-    if (type === "content_block_start") {
-      const index = nonNegativeInt2(frame.index) ?? 0;
-      const block = frame.content_block;
-      if (typeof block !== "object" || block === null) return;
-      const b = block;
-      const kind = b.type;
-      if (kind === "thinking") {
-        blocks.set(index, { type: "reasoning", text: "", toolArgs: "" });
-        sawAnyChunk = true;
-        yield { type: "block-start", index, blockType: "reasoning" };
-      } else if (kind === "text") {
-        blocks.set(index, { type: "text", text: "", toolArgs: "" });
-        sawAnyChunk = true;
-        yield { type: "block-start", index, blockType: "text" };
-      } else if (kind === "tool_use") {
-        const id = typeof b.id === "string" ? b.id : "";
-        const name2 = typeof b.name === "string" ? b.name : "";
-        blocks.set(index, { type: "tool-call", text: "", toolId: id, toolName: name2, toolArgs: "" });
-        sawAnyChunk = true;
-        yield { type: "block-start", index, blockType: "tool-call" };
-      }
-      return;
-    }
-    if (type === "content_block_delta") {
-      const index = nonNegativeInt2(frame.index) ?? 0;
-      const delta = frame.delta;
-      if (typeof delta !== "object" || delta === null) return;
-      const d = delta;
-      const state = blocks.get(index);
-      if (d.type === "text_delta" && typeof d.text === "string") {
-        if (state !== void 0) state.text += d.text;
-        yield { type: "text-delta", index, text: d.text };
-      } else if (d.type === "thinking_delta" && typeof d.thinking === "string") {
-        if (state !== void 0) state.text += d.thinking;
-        yield { type: "reasoning-delta", index, text: d.thinking };
-      } else if (d.type === "input_json_delta" && typeof d.partial_json === "string") {
-        if (state !== void 0) state.toolArgs += d.partial_json;
-        yield {
-          type: "tool-call-delta",
-          index,
-          id: ToolCallId8(state?.toolId ?? ""),
-          argumentsDelta: d.partial_json
-        };
-      }
-      return;
-    }
-    if (type === "content_block_stop") {
-      const index = nonNegativeInt2(frame.index) ?? 0;
-      const state = blocks.get(index);
-      if (state === void 0) return;
-      let block;
-      if (state.type === "text") {
-        block = { type: "text", text: state.text };
-      } else if (state.type === "reasoning") {
-        block = { type: "reasoning", text: state.text };
-      } else {
-        block = {
-          type: "tool-call",
-          id: ToolCallId8(state.toolId ?? ""),
-          name: state.toolName ?? "",
-          arguments: state.toolArgs
-        };
-      }
-      blocks.delete(index);
-      yield { type: "block-end", index, block };
-      return;
-    }
-    if (type === "message_delta") {
-      const delta = frame.delta;
-      if (typeof delta === "object" && delta !== null) {
-        stopReason = delta.stop_reason;
-      }
-      usage = { ...usage, ...readMinimaxUsage(frame.usage) };
-      return;
-    }
-  };
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        buffer += decoder2.decode();
-        if (buffer !== "") {
-          const tail = buffer.split("\n");
-          buffer = "";
-          for (const rawLine of tail) yield* processLine(rawLine);
-        }
-        break;
-      }
-      buffer += decoder2.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const rawLine of lines) yield* processLine(rawLine);
-    }
-  } finally {
-    reader.releaseLock?.();
-  }
-  if (!sawAnyChunk) {
-    throw new Error("minimax: \u6A21\u578B\u672A\u8FD4\u56DE\u4EFB\u4F55\u5185\u5BB9\u5757");
-  }
-  yield { type: "usage", usage };
-  yield { type: "finish", reason: mapMinimaxStopReason(stopReason) };
-}
-
-// vendor/channel-pack/src/minimax-adapter.ts
-var MINIMAX_ADAPTIVE_ONLY_PREFIX = "MiniMax-M3.1";
-function minimaxReasoningInfo(entry) {
-  const options = entry.effortOptions;
-  const switchable = entry.thinkingMode === "switchable";
-  if ((options === void 0 || options.length === 0) && !switchable) return void 0;
-  const ids = [...options ?? []];
-  if (switchable) {
-    if (!ids.includes("on")) ids.push("on");
-    if (!ids.includes("none")) ids.push("none");
-  }
-  const efforts = ids.map((id) => {
-    if (id === "none") return { id: ReasoningEffortId14(id), name: "\u5173\u95ED\u601D\u8003" };
-    if (id === "on") return { id: ReasoningEffortId14(id), name: "\u5F00\u542F\u601D\u8003" };
-    return { id: ReasoningEffortId14(id), name: id };
-  });
-  const defaultEffort = entry.defaultEffort !== void 0 && ids.includes(entry.defaultEffort) ? ReasoningEffortId14(entry.defaultEffort) : void 0;
-  return { efforts, ...defaultEffort === void 0 ? {} : { defaultEffort } };
-}
-var MinimaxAdapter = class extends LlmAdapter11 {
-  constructor(options) {
-    super();
-    this.options = options;
-    this.product = options.product ?? MINIMAX;
-  }
-  product;
-  remoteModels;
-  /** 目录加载闸门：并发去重 + 失败/空结果冷却（见 `remote-catalog-gate.ts`）。 */
-  catalogGate = new RemoteCatalogGate();
-  providerInfo(provider) {
-    const id = typeof provider === "string" && provider.length > 0 ? provider : this.product.id;
-    return { id, name: this.product.displayName };
-  }
-  /**
-   * 取远端模型目录；**失败时不把兜底表写进缓存**。
-   *
-   * ⚠ 原实现是 `this.remoteModels = fallback; return fallback` —— 把兜底表当成
-   * 「已加载」记下，于是一次瞬时失败会让该 provider **整个进程生命周期**都只剩
-   * 兜底模型（用户看不到自己的模型，且无从触发重试，只能重启）。
-   * 改为：只缓存**真实远端目录**，兜底表每次现算（纯本地、零成本），
-   * 并用 {@link RemoteCatalogGate} 的冷却挡住「每模型重试一次」的放大。
-   */
-  async loadModels() {
-    if (this.remoteModels !== void 0) return this.remoteModels;
-    const fetchRemote = this.options.fetchRemoteModels;
-    if (fetchRemote !== void 0) {
-      await this.catalogGate.run(async () => {
-        const fetched = await fetchRemote();
-        if (fetched.length === 0) return false;
-        this.remoteModels = fetched;
-        return true;
-      });
-      if (this.remoteModels !== void 0) return this.remoteModels;
-    }
-    return minimaxFallbackEntries(this.product);
-  }
-  /**
-   * 完整目录（**不套黑名单**），供 Channel Pack「显示列表」用。
-   *
-   * ⚠️ **必须同步返回数组，不能是 `async`**（真实缺陷，2026-09-29 修正）。
-   *
-   * 本插件 8 个既有适配器的 `listAllModels()` 全是同步返回 `readonly {...}[]`
-   * （见 `llm-adapter.ts:789`、`raccoon-adapter.ts:229` 等），
-   * `channel-pack-rpc.ts` 的接口（`:587` / `:641` 的 `ModelCatalogSource`）也是同步，
-   * 且两处消费者**都不 await**：
-   * - `:2041` `catalog = [...all]`
-   * - `:2125` `ids = all.map((model) => model.id)`
-   *
-   * 早期这里写成 `async`，返回的是 Promise —— Promise **不是** `undefined`，
-   * 故两处都会走进 `all !== undefined` 分支并抛
-   * `TypeError: all is not iterable` / `TypeError: all.map is not a function`
-   * ⇒「显示列表」与「关闭全部」两个功能同时崩。
-   *
-   * 当时未被发现，是因为 minimax 尚未接入 `src/index.ts` 的 `modelAdapters`
-   * （无调用方），一旦接线即爆发。
-   *
-   * ⚠️ 读缓存而非 `await loadModels()` 是**正确**的：RPC 路径在调用本方法**之前**
-   * 已先 `await llm.listModels(provider)`（`channel-pack-rpc.ts:2011`），
-   * 而 `listModels` 内部会 `await this.loadModels()` 落缓存。
-   * 与 `raccoon-adapter.ts:229-232` 逐字同构。
-   */
-  listAllModels() {
-    const source = this.remoteModels ?? minimaxFallbackEntries(this.product);
-    return source.map((model) => ({ id: model.id, name: model.name }));
-  }
-  inputModalitiesFor(entry) {
-    return entry?.supportsImage === true ? ["text", "image"] : ["text"];
-  }
-  async listModels(_provider) {
-    if (!await providerCatalogVisible(this.options.accountPool, this.product.id)) return [];
-    const all = await this.loadModels();
-    const disabled = this.options.accountPool?.disabledModelsFor(this.product.id);
-    const listed = disabled === void 0 || disabled.size === 0 ? all : all.filter((model) => !disabled.has(model.id));
-    return listed.map((model) => ({
-      provider: this.product.id,
-      id: model.id,
-      name: model.name,
-      inputModalities: this.inputModalitiesFor(model)
-    }));
-  }
-  async resolveModel(provider, model, _signal) {
-    const all = await this.loadModels();
-    const entry = all.find((item) => item.id === model);
-    const resolved = {
-      provider,
-      id: model,
-      name: entry?.name ?? model,
-      inputModalities: this.inputModalitiesFor(entry)
-    };
-    if (entry !== void 0 && entry.contextWindow > 0) {
-      resolved.context = { contextWindow: entry.contextWindow };
-    }
-    const maxTokens = entry?.maxTokens;
-    if (maxTokens !== void 0 && Number.isSafeInteger(maxTokens) && maxTokens > 0) {
-      resolved.defaultMaxTokens = maxTokens;
-    }
-    if (entry !== void 0) {
-      const reasoning = minimaxReasoningInfo(entry);
-      if (reasoning !== void 0) resolved.reasoning = reasoning;
-    }
-    return resolved;
-  }
-  /** 兼容 0.1.1-rc.2 的 `prepareCall` shim（与其余适配器同款）。 */
-  async prepareCall(provider, model, signal) {
-    return {
-      model: await this.resolveModel(provider, model, signal),
-      stream: (options) => this.stream(options)
-    };
-  }
-  /**
-   * 走 **Anthropic Messages** 协议发一次流式请求。
-   *
-   * ⚠️ 凭据过期先静默续期一次（与其余九个适配器同款）。
-   *
-   * ⚠️ **错误必须抛错**，不静默返回空流（Qoder 早期同型缺陷）。
-   */
-  async *stream(options) {
-    let credential = await this.options.resolveCredential(options.model);
-    if (credential === void 0 || isMinimaxExpired(credential)) {
-      await this.options.refresh();
-      credential = await this.options.resolveCredential(options.model);
-    }
-    if (credential === void 0 || credential.access_token === "") {
-      throw new LlmError18("minimax: no usable credential; log in first", "MISSING_CREDENTIAL");
-    }
-    const entry = (await this.loadModels()).find((item) => item.id === options.model);
-    const imageRefs = /* @__PURE__ */ new Map();
-    for (const message2 of options.messages) {
-      if (Array.isArray(message2.content)) collectImages3(message2.content, imageRefs);
-    }
-    let images;
-    if (imageRefs.size > 0) {
-      if (entry?.supportsImage !== true) {
-        throw new LlmError18(
-          `minimax: \u6A21\u578B "${options.model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`,
-          "UNSUPPORTED_CONTENT"
-        );
-      }
-      if (this.options.readImage === void 0) {
-        throw new LlmError18(
-          "minimax: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1\uFF08readImage \u672A\u63D0\u4F9B\uFF09",
-          "UNSUPPORTED_CONTENT"
-        );
-      }
-      images = /* @__PURE__ */ new Map();
-      const readImage = this.options.readImage;
-      for (const [id, ref] of imageRefs) {
-        const inline = await readImage(ref);
-        if (inline === void 0) continue;
-        images.set(id, {
-          mediaType: inline.mediaType,
-          data: Buffer.from(inline.data).toString("base64")
-        });
-      }
-    }
-    const requiresAdaptiveThinking = options.model.startsWith(MINIMAX_ADAPTIVE_ONLY_PREFIX);
-    const requested = options.reasoningEffort === void 0 ? void 0 : String(options.reasoningEffort);
-    const declared = entry === void 0 ? void 0 : minimaxReasoningInfo(entry);
-    const effort = requested !== void 0 && declared?.efforts.some((e) => String(e.id) === requested) === true ? requested : void 0;
-    const payload = buildMinimaxMessagesPayload({
-      model: options.model,
-      messages: options.messages,
-      system: options.system,
-      tools: options.tools,
-      temperature: options.temperature,
-      maxTokens: options.maxTokens,
-      stop: options.stop,
-      effort,
-      requiresAdaptiveThinking,
-      ...images === void 0 ? {} : { images }
-    });
-    const response = await fetch(`${this.product.apiHost}${MINIMAX_INFER_PATH}`, {
-      method: "POST",
-      headers: minimaxInferHeaders(credential),
-      body: JSON.stringify(payload),
-      signal: options.signal
-    });
-    if (!response.ok) {
-      const text = await response.text().catch(() => "");
-      const code = response.status === 402 ? "QUOTA_EXCEEDED" : httpErrorCode4(response.status);
-      throw new LlmError18(
-        `minimax: HTTP ${response.status}${text === "" ? "" : ` \u2014 ${text.slice(0, 500)}`}`,
-        code,
-        { status: response.status }
-      );
-    }
-    if (response.body === null) {
-      throw new LlmError18("minimax: \u54CD\u5E94\u7F3A\u5C11 body", "EMPTY_RESPONSE");
-    }
-    yield* consumeMinimaxSse({ body: response.body, signal: options.signal });
-  }
-};
-function registerMinimaxLlm(ctx, options) {
-  const product = options.product ?? MINIMAX;
-  const adapter = withQueueAccountRotation(product.id, options, (scoped) => new MinimaxAdapter(scoped));
-  registerAdapterIdempotent(ctx.llm, [product.id], adapter);
-  return adapter;
-}
-
 // vendor/channel-pack/src/gemini-auth.ts
 import { Service as Service11 } from "@deepseek-ai/cordis";
 import { credentialRef as credentialRef15 } from "@deepseek-ai/dsh-credentials";
@@ -73555,6 +74179,40 @@ function apply(ctx, config = {}) {
     accountPool: pool,
     product: MINIMAX
   });
+  const minimaxIntl = new MinimaxAuth(ctx, { product: MINIMAX_INTL });
+  const minimaxIntlAdapter = registerMinimaxLlm(ctx, {
+    credentialRef: credentialRef16(MINIMAX_INTL.defaultCredentialRef),
+    resolveCredential: async (modelId) => {
+      const available2 = await pool.getAvailableAccount(MINIMAX_INTL.id, modelId ?? "");
+      if (available2) {
+        reportLedgerAccount(MINIMAX_INTL.id, available2.entry.id);
+        return available2.credential;
+      }
+      const resolved = await ctx.credentials.resolve(credentialRef16(MINIMAX_INTL.defaultCredentialRef));
+      if (!resolved) return void 0;
+      try {
+        return JSON.parse(resolved.value);
+      } catch {
+        return void 0;
+      }
+    },
+    refresh: async () => {
+      const available2 = await pool.getAvailableAccount(MINIMAX_INTL.id, "");
+      if (available2) {
+        await minimaxIntl.refreshAccountCredential(
+          available2.entry.credentialRef,
+          pool,
+          available2.entry.id
+        );
+      } else {
+        await minimaxIntl.refresh();
+      }
+    },
+    fetchRemoteModels: () => minimaxIntl.fetchRemoteModelsOnly(pool),
+    readImage: makeReadImage(ctx),
+    accountPool: pool,
+    product: MINIMAX_INTL
+  });
   const gemini = new GeminiAuth(ctx, { fetchImpl: network.fetch });
   const geminiSigStore = createGeminiSigStore(ctx);
   const geminiProjectCache = /* @__PURE__ */ new Map();
@@ -73789,6 +74447,7 @@ function apply(ctx, config = {}) {
     // MiniMax **可续期**（refresh_token 授权，会轮换 refresh_token）。
     // 与 raccoon 同款：只按 refreshable 过滤，不看 enabled。
     ["minimax", (p) => minimax.refreshAll(p)],
+    ["minimaxintl", (p) => minimaxIntl.refreshAll(p)],
     // zcode **不可续期**（凭据是静态的）—— 但这个方法仍做实事：
     // 把各账号 ref 下最新的凭据回写一遍，让用户重新登录后无需重启 DSH。
     // ⚠ 只按 `refreshable` 过滤、**不看 `enabled`**（AGENTS.md 既有约定）。
@@ -73949,6 +74608,7 @@ function apply(ctx, config = {}) {
     loomy: pruned(LOOMY.id, loomyAdapter),
     raccoon: pruned(RACCOON.id, raccoonAdapter),
     minimax: pruned(MINIMAX.id, minimaxAdapter),
+    minimaxintl: pruned(MINIMAX_INTL.id, minimaxIntlAdapter),
     gemini: pruned(GEMINI.id, geminiAdapter),
     zcode: pruned(ZCODE.id, zcodeAdapter),
     ...opencodeAdapter === void 0 ? {} : { opencode: pruned(OPENCODE.id, opencodeAdapter) }
@@ -73957,7 +74617,7 @@ function apply(ctx, config = {}) {
     void geminiSigStore.flush().catch(() => {
     });
   });
-  registerChannelPackRpc(ctx, pool, service, buddy, workbuddy, lobsterai, qoder, qoderCn, trae, cline, loomy, raccoon, minimax, zcode, gemini, modelAdapters, config);
+  registerChannelPackRpc(ctx, pool, service, buddy, workbuddy, lobsterai, qoder, qoderCn, trae, cline, loomy, raccoon, minimax, zcode, gemini, minimaxIntl, modelAdapters, config);
   mountOpenAiGateway(ctx, pool);
   installLoopResume(ctx);
   ctx.provide("accountPool", pool);
