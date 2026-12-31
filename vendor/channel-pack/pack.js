@@ -74133,15 +74133,26 @@ function apply(ctx, config = {}) {
     accountPool: pool,
     product: RACCOON
   });
-  const minimax = new MinimaxAuth(ctx);
+  const activeMinimaxAccountId = /* @__PURE__ */ new Map();
+  const minimaxFetch = minimaxSiteFetch(network.fetch);
+  // 3.2.9：402 余额不足换号时，续期必须续「本次请求用的账号」而不是池里随便一个。
+  const minimaxAccountForRefresh = (provider, accountId) => {
+    if (accountId === void 0) return pool.getAvailableAccount(provider, "");
+    const entry = pool.listAccountsByProvider(provider).find((account) => account.id === accountId);
+    return entry === void 0 ? void 0 : { entry };
+  };
+  const minimax = new MinimaxAuth(ctx, { fetchImpl: minimaxFetch });
   const minimaxAdapter = registerMinimaxLlm(ctx, {
+    fetchImpl: minimaxFetch,
     credentialRef: credentialRef16(MINIMAX.defaultCredentialRef),
     resolveCredential: async (modelId) => {
       const available2 = await pool.getAvailableAccount(MINIMAX.id, modelId ?? "");
       if (available2) {
+        activeMinimaxAccountId.set(MINIMAX.id, available2.entry.id);
         reportLedgerAccount(MINIMAX.id, available2.entry.id);
         return available2.credential;
       }
+      activeMinimaxAccountId.set(MINIMAX.id, void 0);
       const resolved = await ctx.credentials.resolve(credentialRef16(MINIMAX.defaultCredentialRef));
       if (!resolved) return void 0;
       try {
@@ -74150,13 +74161,14 @@ function apply(ctx, config = {}) {
         return void 0;
       }
     },
-    refresh: async () => {
-      const available2 = await pool.getAvailableAccount(MINIMAX.id, "");
+    refresh: async (accountId, reason) => {
+      const available2 = await minimaxAccountForRefresh(MINIMAX.id, accountId);
       if (available2) {
         await minimax.refreshAccountCredential(
           available2.entry.credentialRef,
           pool,
-          available2.entry.id
+          available2.entry.id,
+          reason
         );
       } else {
         await minimax.refresh();
@@ -74177,17 +74189,22 @@ function apply(ctx, config = {}) {
     // 不凭猜测加一层（Qoder/Raccoon 是**实测撞了体积限制**才接的）。
     readImage: makeReadImage(ctx),
     accountPool: pool,
+    // 402 余额不足时标记「本次使用的账号」并换号（见 MinimaxAdapter.switchAccountOnQuota）。
+    currentAccountId: () => activeMinimaxAccountId.get(MINIMAX.id),
     product: MINIMAX
   });
-  const minimaxIntl = new MinimaxAuth(ctx, { product: MINIMAX_INTL });
+  const minimaxIntl = new MinimaxAuth(ctx, { product: MINIMAX_INTL, fetchImpl: minimaxFetch });
   const minimaxIntlAdapter = registerMinimaxLlm(ctx, {
+    fetchImpl: minimaxFetch,
     credentialRef: credentialRef16(MINIMAX_INTL.defaultCredentialRef),
     resolveCredential: async (modelId) => {
       const available2 = await pool.getAvailableAccount(MINIMAX_INTL.id, modelId ?? "");
       if (available2) {
+        activeMinimaxAccountId.set(MINIMAX_INTL.id, available2.entry.id);
         reportLedgerAccount(MINIMAX_INTL.id, available2.entry.id);
         return available2.credential;
       }
+      activeMinimaxAccountId.set(MINIMAX_INTL.id, void 0);
       const resolved = await ctx.credentials.resolve(credentialRef16(MINIMAX_INTL.defaultCredentialRef));
       if (!resolved) return void 0;
       try {
@@ -74196,13 +74213,14 @@ function apply(ctx, config = {}) {
         return void 0;
       }
     },
-    refresh: async () => {
-      const available2 = await pool.getAvailableAccount(MINIMAX_INTL.id, "");
+    refresh: async (accountId, reason) => {
+      const available2 = await minimaxAccountForRefresh(MINIMAX_INTL.id, accountId);
       if (available2) {
         await minimaxIntl.refreshAccountCredential(
           available2.entry.credentialRef,
           pool,
-          available2.entry.id
+          available2.entry.id,
+          reason
         );
       } else {
         await minimaxIntl.refresh();
@@ -74211,6 +74229,7 @@ function apply(ctx, config = {}) {
     fetchRemoteModels: () => minimaxIntl.fetchRemoteModelsOnly(pool),
     readImage: makeReadImage(ctx),
     accountPool: pool,
+    currentAccountId: () => activeMinimaxAccountId.get(MINIMAX_INTL.id),
     product: MINIMAX_INTL
   });
   const gemini = new GeminiAuth(ctx, { fetchImpl: network.fetch });
